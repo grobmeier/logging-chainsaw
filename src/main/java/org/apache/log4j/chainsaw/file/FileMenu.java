@@ -37,6 +37,7 @@ public class FileMenu extends JMenu {
     private final Action loadReceiverAction;
     private final Action exitAction;
     private final Action loadLog4JAction;
+    private final Action stopAction;
     private final Action saveAction;
 
     public FileMenu(final LogUI logUI) {
@@ -59,6 +60,14 @@ public class FileMenu extends JMenu {
                 KeyStroke.getKeyStroke(
                         KeyEvent.VK_O, Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx()));
         loadLog4JAction.putValue(Action.SHORT_DESCRIPTION, "Open a text log and follow new lines");
+        stopAction = new AbstractAction("Stop Reading", new ImageIcon(ChainsawIcons.ICON_STOP_RECEIVER)) {
+            public void actionPerformed(ActionEvent e) {
+                logUI.stopReading();
+            }
+        };
+        stopAction.putValue(Action.SHORT_DESCRIPTION, "Stop reading the current log and keep its events");
+        stopAction.setEnabled(false);
+
         saveAction = new FileSaveAction(logUI);
         // FileSaveAction opens the destination without writing the events.
         saveAction.setEnabled(false);
@@ -85,6 +94,7 @@ public class FileMenu extends JMenu {
                 chooseFile(logUI, false);
             }
         });
+        add(stopAction);
         addSeparator();
         add(loadReceiverAction);
 
@@ -137,6 +147,10 @@ public class FileMenu extends JMenu {
 
     public Action getLog4JFileOpenAction() {
         return loadLog4JAction;
+    }
+
+    public Action getStopAction() {
+        return stopAction;
     }
 
     public Action getFileSaveAction() {

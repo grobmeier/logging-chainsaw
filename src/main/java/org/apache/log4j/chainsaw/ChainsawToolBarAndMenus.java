@@ -637,14 +637,14 @@ public class ChainsawToolBarAndMenus implements ChangeListener {
         JButton fileOpenButton = new SmallButton(menu.getLog4JFileOpenAction());
         fileOpenButton.setMargin(buttonMargins);
 
-        JButton fileSaveButton = new SmallButton(menu.getFileSaveAction());
-        fileSaveButton.setMargin(buttonMargins);
+        JButton stopButton = new SmallButton(menu.getStopAction());
+        stopButton.setMargin(buttonMargins);
 
         fileOpenButton.setText("");
-        fileSaveButton.setText("");
+        stopButton.setText("");
 
         toolbar.add(fileOpenButton);
-        toolbar.add(fileSaveButton);
+        toolbar.add(stopButton);
         toolbar.addSeparator();
 
         pauseButton.setAction(pauseAction);
@@ -756,6 +756,7 @@ public class ChainsawToolBarAndMenus implements ChangeListener {
          */
         LogPanel logPanel = logui.getCurrentLogPanel();
 
+        fileMenu.getStopAction().setEnabled(logui.isReading());
         boolean activateLogPanelActions = true;
 
         if (logPanel == null) {

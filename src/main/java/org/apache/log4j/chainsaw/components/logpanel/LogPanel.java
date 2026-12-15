@@ -2853,6 +2853,10 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
         return selectedItem.toString();
     }
 
+    public ChainsawReceiver getReceiver() {
+        return receiver;
+    }
+
     public void setReceiver(ChainsawReceiver rx) {
         receiver = rx;
         receiver.addPropertyChangeListener(((pce) -> {

@@ -238,6 +238,26 @@ public class LogUI extends JFrame {
         });
     }
 
+    private TextLogReceiver currentStream() {
+        LogPanel panel = getCurrentLogPanel();
+        if (panel != null && panel.getReceiver() instanceof TextLogReceiver) {
+            return (TextLogReceiver) panel.getReceiver();
+        }
+        return null;
+    }
+
+    public boolean isReading() {
+        TextLogReceiver stream = currentStream();
+        return stream != null && stream.isRunning();
+    }
+
+    public void stopReading() {
+        TextLogReceiver stream = currentStream();
+        if (stream != null) {
+            stream.shutdown();
+        }
+    }
+
     /**
      * Initialises the Help system and the WelcomePanel
      */
