@@ -22,6 +22,9 @@ import static org.junit.Assert.*;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -145,6 +148,100 @@ public class TextLogReceiverTest {
         assertEquals("Stopped fixture", status.poll(5, SECONDS));
     }
 
+    private Path sample(String name) throws Exception {
+        return Path.of(getClass().getResource(name + ".log").toURI());
+    }
+
+    private List<ChainsawLoggingEvent> snapshot(String name) throws Exception {
+        BlockingQueue<ChainsawLoggingEvent> events = new LinkedBlockingQueue<>();
+        TextLogReceiver source = new TextLogReceiver(sample(name), false, status::add);
+        source.addChainsawEventBatchListener(events::addAll);
+        start(source);
+        assertNotNull(status.poll(5, SECONDS));
+        return List.copyOf(events);
+    }
+
+    @Test
+    public void springBootGroupsNestedExceptions() throws Exception {
+        List<ChainsawLoggingEvent> events = snapshot("spring-boot");
+        assertEquals(2, events.size());
+        ChainsawLoggingEvent first = events.get(0);
+        assertEquals(Level.ERROR, first.m_level);
+        assertEquals("com.example.Payment", first.m_logger);
+        assertEquals("http-1", first.m_threadName);
+        assertEquals(Instant.parse("2026-12-15T13:32:02.456Z"), first.m_timestamp);
+        assertEquals(String.join("\n", Files.readAllLines(sample("spring-boot")).subList(0, 7)), first.m_message);
+        assertEquals(Level.INFO, events.get(1).m_level);
+    }
+
+    @Test
+    public void detectsBothLog4jLayoutsAndFlushesAtEnd() throws Exception {
+        List<ChainsawLoggingEvent> events = snapshot("log4j2");
+        assertEquals(2, events.size());
+        assertEquals("pool (worker) 1", events.get(0).m_threadName);
+        assertEquals(Level.WARN, events.get(0).m_level);
+        assertEquals(
+                LocalDateTime.parse("2026-12-15T14:32:01.123")
+                        .atZone(ZoneId.systemDefault())
+                        .toInstant(),
+                events.get(0).m_timestamp);
+        assertEquals("http-1", events.get(1).m_threadName);
+        assertTrue(events.get(1).m_message.endsWith("failed\n    order number 42"));
+    }
+
+    @Test
+    public void detectsTimeOnlyLogback() throws Exception {
+        List<ChainsawLoggingEvent> events = snapshot("logback");
+        assertEquals(Level.DEBUG, events.get(0).m_level);
+        assertEquals("main", events.get(0).m_threadName);
+        assertEquals("com.example.Server", events.get(1).m_logger);
+    }
+
+    @Test
+    public void unknownLinesStaySeparate() throws Exception {
+        snapshot("plain");
+        assertEquals(Files.readAllLines(sample("plain")), List.copyOf(rows));
+    }
+
+    @Test
+    public void followsAnExceptionAcrossPolls() throws Exception {
+        Path file = folder.newFile("follow.log").toPath();
+        Files.writeString(file, "started\nERROR app - failed\n");
+        start(new TextLogReceiver(file, true, status::add));
+        assertEquals("started", rows.poll(5, SECONDS));
+        Files.writeString(file, "java.lang.Exception: failure\n\tat app.Main.run(Main.java:1)\n", APPEND);
+        assertEquals(Files.readString(file).substring(8).stripTrailing(), rows.poll(5, SECONDS));
+        assertTrue(receiver.isRunning());
+    }
+
+    @Test
+    public void commandGroupsSplitWritesBeforeProcessExit() throws Exception {
+        start(testCommand("trace"));
+        assertEquals(
+                "ERROR app - failed\njava.lang.Exception: failure\n\tat app.Main.run(Main.java:1)",
+                rows.poll(5, SECONDS));
+        assertTrue(receiver.isRunning());
+    }
+
+    @Test
+    public void commandAndFileProduceTheSameSpringBootEvents() throws Exception {
+        List<ChainsawLoggingEvent> fileEvents = snapshot("spring-boot");
+        BlockingQueue<ChainsawLoggingEvent> streamed = new LinkedBlockingQueue<>();
+        TextLogReceiver command = testCommand(sample("spring-boot").toString());
+        command.addChainsawEventBatchListener(streamed::addAll);
+        start(command);
+        assertEquals("Finished reading fixture", status.poll(5, SECONDS));
+        assertEquals(fileEvents.size(), streamed.size());
+        for (ChainsawLoggingEvent expected : fileEvents) {
+            ChainsawLoggingEvent actual = streamed.remove();
+            assertEquals(expected.m_timestamp, actual.m_timestamp);
+            assertEquals(expected.m_level, actual.m_level);
+            assertEquals(expected.m_threadName, actual.m_threadName);
+            assertEquals(expected.m_logger, actual.m_logger);
+            assertEquals(expected.m_message, actual.m_message);
+        }
+    }
+
     private TextLogReceiver testCommand(String mode) throws Exception {
         String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
         String classes = Path.of(Fixture.class
@@ -158,13 +255,20 @@ public class TextLogReceiverTest {
     }
 
     public static class Fixture {
-        public static void main(String[] args) throws InterruptedException {
-            if ("wait".equals(args[0])) {
+        public static void main(String[] args) throws Exception {
+            if ("trace".equals(args[0])) {
+                System.out.println("ERROR app - failed");
+                Thread.sleep(100);
+                System.out.println("java.lang.Exception: failure\n\tat app.Main.run(Main.java:1)");
+                Thread.sleep(10000);
+            } else if ("wait".equals(args[0])) {
                 System.out.println(ProcessHandle.current().pid());
                 Thread.sleep(30000);
-            } else {
+            } else if ("fail".equals(args[0])) {
                 System.out.print("first\nlast");
                 System.exit(7);
+            } else {
+                Files.copy(Path.of(args[0]), System.out);
             }
         }
     }
