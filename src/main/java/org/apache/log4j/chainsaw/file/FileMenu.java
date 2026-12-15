@@ -94,6 +94,11 @@ public class FileMenu extends JMenu {
                 chooseFile(logUI, false);
             }
         });
+        add(new AbstractAction("Stream over SSH…") {
+            public void actionPerformed(ActionEvent e) {
+                openSshDialog(logUI);
+            }
+        });
         add(stopAction);
         addSeparator();
         add(loadReceiverAction);
@@ -115,6 +120,36 @@ public class FileMenu extends JMenu {
         chooser.setDialogTitle(follow ? "Open and follow a text log" : "Open a text log snapshot");
         if (chooser.showOpenDialog(logUI) == JFileChooser.APPROVE_OPTION) {
             logUI.openLogFile(chooser.getSelectedFile(), follow);
+        }
+    }
+
+    private void openSshDialog(LogUI logUI) {
+        JTextField host = new JTextField(32);
+        JTextField command = new JTextField("journalctl -f --no-pager");
+        Object[] fields = {
+            "SSH host or alias",
+            host,
+            "Command to run on the remote host",
+            command,
+            "Use a known host and a key that needs no prompt.",
+            "Only run commands you trust. Do not enter passwords."
+        };
+        while (JOptionPane.showOptionDialog(
+                        logUI,
+                        fields,
+                        "Stream over SSH",
+                        JOptionPane.OK_CANCEL_OPTION,
+                        JOptionPane.PLAIN_MESSAGE,
+                        null,
+                        new String[] {"Run on Host", "Cancel"},
+                        "Run on Host")
+                == JOptionPane.OK_OPTION) {
+            try {
+                logUI.streamSsh(host.getText().trim(), command.getText());
+                return;
+            } catch (IllegalArgumentException ex) {
+                JOptionPane.showMessageDialog(logUI, ex.getMessage(), "SSH", JOptionPane.WARNING_MESSAGE);
+            }
         }
     }
 

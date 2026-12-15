@@ -196,6 +196,10 @@ public class LogUI extends JFrame {
         openTextLog(new TextLogReceiver(file.toPath(), follow, this::streamStatus), follow ? "Following " : "Reading ");
     }
 
+    public void streamSsh(String host, String command) {
+        openTextLog(TextLogReceiver.ssh(host, command, this::streamStatus), "Streaming from ");
+    }
+
     private void openTextLog(TextLogReceiver receiver, String action) {
         String base = receiver.getName();
         int suffix = 2;
