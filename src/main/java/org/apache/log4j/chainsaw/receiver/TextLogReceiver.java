@@ -25,6 +25,8 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import javax.swing.SwingUtilities;
 import org.apache.log4j.chainsaw.logevents.ChainsawLoggingEvent;
 import org.apache.log4j.chainsaw.logevents.ChainsawLoggingEventBuilder;
@@ -32,6 +34,8 @@ import org.apache.log4j.chainsaw.logevents.Level;
 
 /** A single tab with a local text file. */
 public final class TextLogReceiver extends ChainsawReceiverSkeleton {
+    private static final Pattern LEVEL_AND_LOGGER =
+            Pattern.compile("^(TRACE|DEBUG|INFO|WARN|ERROR|FATAL) ([a-zA-Z0-9_.$-]+) - ");
     private final Path file;
     private final boolean follow;
     private final Consumer<String> status;
@@ -137,10 +141,12 @@ public final class TextLogReceiver extends ChainsawReceiverSkeleton {
             if (message.endsWith("\r")) {
                 message = message.substring(0, message.length() - 1);
             }
+            Matcher prefix = LEVEL_AND_LOGGER.matcher(message);
+            boolean matched = prefix.lookingAt();
             events.add(new ChainsawLoggingEventBuilder()
                     .setTimestamp(Instant.now())
-                    .setLogger(getName())
-                    .setLevel(Level.INFO)
+                    .setLogger(matched ? prefix.group(2) : getName())
+                    .setLevel(matched ? Level.valueOf(prefix.group(1)) : Level.INFO)
                     .setMessage(message)
                     .create());
             if (events.size() == 256) {

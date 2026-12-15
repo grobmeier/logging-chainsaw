@@ -25,6 +25,9 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
+import org.apache.log4j.chainsaw.logevents.ChainsawLoggingEvent;
+import org.apache.log4j.chainsaw.logevents.Level;
+import org.apache.log4j.rule.ExpressionRule;
 import org.junit.After;
 import org.junit.Rule;
 import org.junit.Test;
@@ -78,6 +81,27 @@ public class TextLogReceiverTest {
         receiver.shutdown();
         assertFalse(receiver.isRunning());
         assertTrue(rows.isEmpty());
+    }
+
+    @Test
+    public void recognisesLevelAndLoggerWithoutLosingTheOriginalLine() throws Exception {
+        Path file = folder.newFile("example.log").toPath();
+        Files.writeString(file, "INFO app.core - started\nWARN app.core - late\nERROR app.db - failed\nplain text\n");
+        BlockingQueue<ChainsawLoggingEvent> events = new LinkedBlockingQueue<>();
+        TextLogReceiver source = new TextLogReceiver(file, false, status::add);
+        source.addChainsawEventBatchListener(events::addAll);
+        start(source);
+        assertEquals("Finished reading example.log", status.poll(5, SECONDS));
+        assertEquals(4, events.size());
+        assertEquals(
+                2,
+                events.stream()
+                        .filter(e -> ExpressionRule.getRule("LEVEL >= WARN").evaluate(e, null))
+                        .count());
+        ChainsawLoggingEvent error = List.copyOf(events).get(2);
+        assertEquals(Level.ERROR, error.m_level);
+        assertEquals("app.db", error.m_logger);
+        assertEquals("ERROR app.db - failed", error.m_message);
     }
 
     @Test
