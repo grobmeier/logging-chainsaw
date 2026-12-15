@@ -22,21 +22,14 @@ import java.io.InputStream;
 import java.lang.reflect.InvocationTargetException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import javax.swing.SwingUtilities;
 import org.apache.log4j.chainsaw.logevents.ChainsawLoggingEvent;
-import org.apache.log4j.chainsaw.logevents.ChainsawLoggingEventBuilder;
-import org.apache.log4j.chainsaw.logevents.Level;
 
 /** A single tab with a local text file or the standard output of an SSH command. */
 public final class TextLogReceiver extends ChainsawReceiverSkeleton {
-    private static final Pattern LEVEL_AND_LOGGER =
-            Pattern.compile("^(TRACE|DEBUG|INFO|WARN|ERROR|FATAL) ([a-zA-Z0-9_.$-]+) - ");
     private final Path file;
     private final boolean follow;
     private final ProcessBuilder command;
@@ -132,8 +125,12 @@ public final class TextLogReceiver extends ChainsawReceiverSkeleton {
             if (file != null) {
                 LogFileReader reader = new LogFileReader(file);
                 do {
+                    lines.receivedLine = false;
                     reader.readAvailable(lines);
                     if (follow) {
+                        if (!lines.receivedLine) {
+                            lines.finishEvent();
+                        }
                         Thread.sleep(500);
                     }
                 } while (follow);
@@ -175,6 +172,15 @@ public final class TextLogReceiver extends ChainsawReceiverSkeleton {
                 int count;
                 while ((count = stream.read(buffer)) != -1) {
                     lines.accept(buffer, count);
+                    // A blocking read cannot flush the last event while a live command is idle.
+                    long deadline = System.nanoTime() + 500_000_000L;
+                    while (lines.parser.hasPending() && child.isAlive() && stream.available() == 0) {
+                        if (System.nanoTime() - deadline >= 0) {
+                            lines.finishEvent();
+                            break;
+                        }
+                        Thread.sleep(25);
+                    }
                 }
             }
             lines.finish();
@@ -193,6 +199,8 @@ public final class TextLogReceiver extends ChainsawReceiverSkeleton {
     final class Lines {
         private final ByteArrayOutputStream partial = new ByteArrayOutputStream();
         private final List<ChainsawLoggingEvent> events = new ArrayList<>();
+        private final TextLogParser parser = new TextLogParser(getName());
+        private boolean receivedLine;
         private final Thread owner = Thread.currentThread();
 
         void accept(byte[] bytes, int count) throws IOException, InterruptedException {
@@ -211,15 +219,21 @@ public final class TextLogReceiver extends ChainsawReceiverSkeleton {
             flush();
         }
 
-        void discardPartialLine() {
+        void discardPartialLine() throws InterruptedException {
             partial.reset();
+            finishEvent();
         }
 
         void finish() throws InterruptedException {
             if (partial.size() > 0) {
                 addLine();
-                flush();
             }
+            finishEvent();
+        }
+
+        private void finishEvent() throws InterruptedException {
+            parser.finish(events);
+            flush();
         }
 
         private void addLine() throws InterruptedException {
@@ -228,15 +242,9 @@ public final class TextLogReceiver extends ChainsawReceiverSkeleton {
             if (message.endsWith("\r")) {
                 message = message.substring(0, message.length() - 1);
             }
-            Matcher prefix = LEVEL_AND_LOGGER.matcher(message);
-            boolean matched = prefix.lookingAt();
-            events.add(new ChainsawLoggingEventBuilder()
-                    .setTimestamp(Instant.now())
-                    .setLogger(matched ? prefix.group(2) : getName())
-                    .setLevel(matched ? Level.valueOf(prefix.group(1)) : Level.INFO)
-                    .setMessage(message)
-                    .create());
-            if (events.size() == 256) {
+            receivedLine = true;
+            parser.accept(message, events);
+            if (events.size() >= 256) {
                 flush();
             }
         }
