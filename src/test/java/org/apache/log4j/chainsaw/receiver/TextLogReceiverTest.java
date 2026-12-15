@@ -111,4 +111,61 @@ public class TextLogReceiverTest {
         assertTrue(status.poll(5, SECONDS).startsWith("Cannot read missing.log"));
         assertTrue(rows.isEmpty());
     }
+
+    @Test
+    public void sshPassesOneRemoteCommandAndRequiresAKnownHost() {
+        String command = "journalctl -fu 'my service' | grep -i warning";
+        List<String> args = TextLogReceiver.sshCommand("dev@work-host", command).command();
+        assertEquals("ssh", args.get(0));
+        assertTrue(args.contains("BatchMode=yes"));
+        assertTrue(args.contains("StrictHostKeyChecking=yes"));
+        assertEquals(List.of("--", "dev@work-host", command), args.subList(args.size() - 3, args.size()));
+        assertThrows(IllegalArgumentException.class, () -> TextLogReceiver.sshCommand("-V", command));
+        assertThrows(IllegalArgumentException.class, () -> TextLogReceiver.sshCommand("a b", command));
+        assertThrows(IllegalArgumentException.class, () -> TextLogReceiver.sshCommand("dev", " "));
+    }
+
+    @Test
+    public void commandReportsFailureAfterDeliveringItsOutput() throws Exception {
+        start(testCommand("fail"));
+        assertTrue(status.poll(5, SECONDS).contains("status 7"));
+        assertEquals(List.of("first", "last"), List.copyOf(rows));
+        assertFalse(receiver.isRunning());
+    }
+
+    @Test
+    public void stopTerminatesACommandBlockedBetweenLines() throws Exception {
+        start(testCommand("wait"));
+        ProcessHandle child =
+                ProcessHandle.of(Long.parseLong(rows.poll(5, SECONDS))).orElseThrow();
+        receiver.shutdown();
+        child.onExit().get(5, SECONDS);
+        assertFalse(child.isAlive());
+        assertFalse(receiver.isRunning());
+        assertEquals("Stopped fixture", status.poll(5, SECONDS));
+    }
+
+    private TextLogReceiver testCommand(String mode) throws Exception {
+        String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
+        String classes = Path.of(Fixture.class
+                        .getProtectionDomain()
+                        .getCodeSource()
+                        .getLocation()
+                        .toURI())
+                .toString();
+        return new TextLogReceiver(
+                "fixture", new ProcessBuilder(java, "-cp", classes, Fixture.class.getName(), mode), status::add);
+    }
+
+    public static class Fixture {
+        public static void main(String[] args) throws InterruptedException {
+            if ("wait".equals(args[0])) {
+                System.out.println(ProcessHandle.current().pid());
+                Thread.sleep(30000);
+            } else {
+                System.out.print("first\nlast");
+                System.exit(7);
+            }
+        }
+    }
 }

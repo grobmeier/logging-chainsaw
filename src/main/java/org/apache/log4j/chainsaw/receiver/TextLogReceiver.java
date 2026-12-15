@@ -18,6 +18,7 @@ package org.apache.log4j.chainsaw.receiver;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.lang.reflect.InvocationTargetException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
@@ -32,20 +33,65 @@ import org.apache.log4j.chainsaw.logevents.ChainsawLoggingEvent;
 import org.apache.log4j.chainsaw.logevents.ChainsawLoggingEventBuilder;
 import org.apache.log4j.chainsaw.logevents.Level;
 
-/** A single tab with a local text file. */
+/** A single tab with a local text file or the standard output of an SSH command. */
 public final class TextLogReceiver extends ChainsawReceiverSkeleton {
     private static final Pattern LEVEL_AND_LOGGER =
             Pattern.compile("^(TRACE|DEBUG|INFO|WARN|ERROR|FATAL) ([a-zA-Z0-9_.$-]+) - ");
     private final Path file;
     private final boolean follow;
+    private final ProcessBuilder command;
     private final Consumer<String> status;
     private volatile Thread worker;
+    private Process process;
 
     public TextLogReceiver(Path file, boolean follow, Consumer<String> status) {
         this.file = file;
         this.follow = follow;
+        this.command = null;
         this.status = status;
         setName(file.getFileName().toString());
+    }
+
+    public static TextLogReceiver ssh(String host, String command, Consumer<String> status) {
+        return new TextLogReceiver("SSH " + host, sshCommand(host, command), status);
+    }
+
+    static ProcessBuilder sshCommand(String host, String command) {
+        String[] parts = host.split("@", -1);
+        if (parts.length > 2 || host.length() > 255) {
+            throw new IllegalArgumentException("Enter an SSH alias, a host name or user@host.");
+        }
+        for (String part : parts) {
+            if (!part.matches("[a-zA-Z0-9_][a-zA-Z0-9_.-]*")) {
+                throw new IllegalArgumentException("Enter an SSH alias, a host name or user@host.");
+            }
+        }
+        if (command.isBlank() || command.indexOf(0) >= 0) {
+            throw new IllegalArgumentException("Enter a remote command.");
+        }
+
+        // Only SSH interprets the destination. The remote shell runs the command the user confirmed.
+        ProcessBuilder ssh = new ProcessBuilder(
+                "ssh",
+                "-nT",
+                "-o",
+                "BatchMode=yes",
+                "-o",
+                "StrictHostKeyChecking=yes",
+                "-o",
+                "ClearAllForwardings=yes",
+                "--");
+        ssh.command().add(host);
+        ssh.command().add(command);
+        return ssh;
+    }
+
+    TextLogReceiver(String name, ProcessBuilder command, Consumer<String> status) {
+        this.file = null;
+        this.follow = false;
+        this.command = command;
+        this.status = status;
+        setName(name);
     }
 
     public boolean isRunning() {
@@ -53,7 +99,7 @@ public final class TextLogReceiver extends ChainsawReceiverSkeleton {
     }
 
     public boolean isLive() {
-        return follow;
+        return follow || command != null;
     }
 
     @Override
@@ -71,6 +117,10 @@ public final class TextLogReceiver extends ChainsawReceiverSkeleton {
         if (worker != null) {
             worker.interrupt();
             worker = null;
+            if (process != null) {
+                process.toHandle().destroyForcibly();
+                process = null;
+            }
             status.accept("Stopped " + getName());
         }
     }
@@ -79,14 +129,18 @@ public final class TextLogReceiver extends ChainsawReceiverSkeleton {
         String result = "Reading failed for " + getName();
         try {
             Lines lines = new Lines();
-            LogFileReader reader = new LogFileReader(file);
-            do {
-                reader.readAvailable(lines);
-                if (follow) {
-                    Thread.sleep(500);
-                }
-            } while (follow);
-            lines.finish();
+            if (file != null) {
+                LogFileReader reader = new LogFileReader(file);
+                do {
+                    reader.readAvailable(lines);
+                    if (follow) {
+                        Thread.sleep(500);
+                    }
+                } while (follow);
+                lines.finish();
+            } else {
+                readCommand(lines);
+            }
             result = "Finished reading " + getName();
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -96,8 +150,41 @@ public final class TextLogReceiver extends ChainsawReceiverSkeleton {
             synchronized (this) {
                 if (worker == Thread.currentThread()) {
                     worker = null;
+                    process = null;
                     status.accept(result);
                 }
+            }
+        }
+    }
+
+    private void readCommand(Lines lines) throws IOException, InterruptedException {
+        if (worker != Thread.currentThread()) {
+            return;
+        }
+        Process child = command.redirectError(ProcessBuilder.Redirect.INHERIT).start();
+        try {
+            synchronized (this) {
+                if (worker != Thread.currentThread()) {
+                    return;
+                }
+                process = child;
+            }
+            child.getOutputStream().close();
+            try (InputStream stream = child.getInputStream()) {
+                byte[] buffer = new byte[8192];
+                int count;
+                while ((count = stream.read(buffer)) != -1) {
+                    lines.accept(buffer, count);
+                }
+            }
+            lines.finish();
+            int exit = child.waitFor();
+            if (exit != 0) {
+                throw new IOException("SSH exited with status " + exit + ". Check the host, key and command.");
+            }
+        } finally {
+            if (child.isAlive()) {
+                child.destroyForcibly();
             }
         }
     }
