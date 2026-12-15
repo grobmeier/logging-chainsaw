@@ -46,6 +46,7 @@ import org.apache.log4j.chainsaw.osx.OSXIntegration;
 import org.apache.log4j.chainsaw.prefs.SettingsManager;
 import org.apache.log4j.chainsaw.receiver.ChainsawReceiver;
 import org.apache.log4j.chainsaw.receiver.ChainsawReceiverFactory;
+import org.apache.log4j.chainsaw.receiver.TextLogReceiver;
 import org.apache.log4j.chainsaw.zeroconf.ZeroConfPlugin;
 import org.apache.log4j.rule.ExpressionRule;
 import org.apache.log4j.rule.Rule;
@@ -198,6 +199,42 @@ public class LogUI extends JFrame {
 
             thread.setPriority(Thread.MIN_PRIORITY);
             thread.start();
+        });
+    }
+
+    public void openLogFile(File file, boolean follow) {
+        if (!file.isFile() || !file.canRead()) {
+            JOptionPane.showMessageDialog(this, "Select a readable log file.", "Open log", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        openTextLog(new TextLogReceiver(file.toPath(), follow, this::streamStatus), follow ? "Following " : "Reading ");
+    }
+
+    private void openTextLog(TextLogReceiver receiver, String action) {
+        String base = receiver.getName();
+        int suffix = 2;
+        while (panelMap.containsKey(receiver.getName()) || tabbedPane.indexOfTab(receiver.getName()) >= 0) {
+            receiver.setName(base + " (" + suffix++ + ")");
+        }
+        if (receiver.isLive()) {
+            AbstractConfiguration settings = settingsManager.getSettingsForReceiverTab(receiver.getName());
+            if (!settings.containsKey("cyclic")) {
+                settings.setProperty("cyclic", true);
+            }
+        }
+        addReceiver(receiver);
+        EventQueue.invokeLater(() -> {
+            tabbedPane.setSelectedComponent(panelMap.get(receiver.getName()));
+            statusBar.setMessage(action + receiver.getName());
+            receiver.start();
+            chainsawToolBarAndMenus.stateChange();
+        });
+    }
+
+    private void streamStatus(String message) {
+        EventQueue.invokeLater(() -> {
+            statusBar.setMessage(message);
+            chainsawToolBarAndMenus.stateChange();
         });
     }
 

@@ -21,6 +21,7 @@ import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
 import java.net.URL;
 import javax.swing.*;
+import org.apache.log4j.chainsaw.icons.ChainsawIcons;
 import org.apache.log4j.chainsaw.logui.LogUI;
 import org.apache.log4j.chainsaw.osx.OSXIntegration;
 import org.apache.log4j.chainsaw.prefs.MRUFileList;
@@ -36,9 +37,6 @@ public class FileMenu extends JMenu {
     private final Action loadReceiverAction;
     private final Action exitAction;
     private final Action loadLog4JAction;
-    private final Action loadUtilLoggingAction;
-    private final Action remoteLog4JAction;
-    private final Action remoteUtilLoggingAction;
     private final Action saveAction;
 
     public FileMenu(final LogUI logUI) {
@@ -51,42 +49,19 @@ public class FileMenu extends JMenu {
             }
         };
 
-        loadLog4JAction = null;
-        //            new FileLoadAction(
-        //                logUI, new XMLDecoder(logUI), "Open log4j XML-formatted file (.xml or .zip)...", false);
-
-        //        loadLog4JAction.putValue(
-        //            Action.ACCELERATOR_KEY,
-        //            KeyStroke.getKeyStroke(KeyEvent.VK_O, Toolkit.getDefaultToolkit().getMenuShortcutKeyMask()));
-        //        loadLog4JAction.putValue(Action.MNEMONIC_KEY, KeyEvent.VK_L);
-        //        loadLog4JAction.putValue(Action.SHORT_DESCRIPTION, "Loads events from a local XMLLayout-formatted file
-        // ");
-        //        loadLog4JAction.putValue(Action.SMALL_ICON, new ImageIcon(ChainsawIcons.FILE_OPEN));
-
-        loadUtilLoggingAction = null;
-        //            new FileLoadAction(
-        //                logUI, new UtilLoggingXMLDecoder(logUI),
-        //                "Open util.logging XML-formatted file (.xml or .zip)...", false);
-
-        remoteLog4JAction = null;
-        //            new FileLoadAction(
-        //                logUI, new XMLDecoder(logUI), "Open remote log4j XML-formatted file (.xml or .zip)...",
-        //                true);
-        remoteUtilLoggingAction = null;
-        //            new FileLoadAction(
-        //                logUI, new UtilLoggingXMLDecoder(logUI),
-        //                "Open remote util.logging XML-formatted file (.xml or .zip)...", true);
-
+        loadLog4JAction = new AbstractAction("Open and Follow…", new ImageIcon(ChainsawIcons.FILE_OPEN)) {
+            public void actionPerformed(ActionEvent e) {
+                chooseFile(logUI, true);
+            }
+        };
+        loadLog4JAction.putValue(
+                Action.ACCELERATOR_KEY,
+                KeyStroke.getKeyStroke(
+                        KeyEvent.VK_O, Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx()));
+        loadLog4JAction.putValue(Action.SHORT_DESCRIPTION, "Open a text log and follow new lines");
         saveAction = new FileSaveAction(logUI);
         // FileSaveAction opens the destination without writing the events.
         saveAction.setEnabled(false);
-
-        JMenuItem loadReceiver = new JMenuItem(loadReceiverAction);
-        JMenuItem loadLog4JFile = new JMenuItem(loadLog4JAction);
-        JMenuItem loadUtilLoggingFile = new JMenuItem(loadUtilLoggingAction);
-        JMenuItem remoteLog4JFile = new JMenuItem(remoteLog4JAction);
-        JMenuItem remoteUtilLoggingFile = new JMenuItem(remoteUtilLoggingAction);
-        JMenuItem saveFile = new JMenuItem(saveAction);
 
         exitAction = new AbstractAction() {
             public void actionPerformed(ActionEvent e) {
@@ -104,15 +79,14 @@ public class FileMenu extends JMenu {
 
         JMenuItem menuItemExit = new JMenuItem(exitAction);
 
-        add(loadReceiver);
-        //        add(loadLog4JFile);
-        //        add(loadUtilLoggingFile);
-        //        addSeparator();
-        //        add(remoteLog4JFile);
-        //        add(remoteUtilLoggingFile);
-        //        addSeparator();
-        //        add(saveFile);
-        //        addSeparator();
+        add(loadLog4JAction);
+        add(new AbstractAction("Open Snapshot…") {
+            public void actionPerformed(ActionEvent e) {
+                chooseFile(logUI, false);
+            }
+        });
+        addSeparator();
+        add(loadReceiverAction);
 
         final JMenu mrulog4j = new JMenu("MRU...");
 
@@ -123,6 +97,14 @@ public class FileMenu extends JMenu {
         if (!OSXIntegration.IS_OSX) {
             addSeparator();
             add(menuItemExit);
+        }
+    }
+
+    private void chooseFile(LogUI logUI, boolean follow) {
+        JFileChooser chooser = new JFileChooser();
+        chooser.setDialogTitle(follow ? "Open and follow a text log" : "Open a text log snapshot");
+        if (chooser.showOpenDialog(logUI) == JFileChooser.APPROVE_OPTION) {
+            logUI.openLogFile(chooser.getSelectedFile(), follow);
         }
     }
 
@@ -155,10 +137,6 @@ public class FileMenu extends JMenu {
 
     public Action getLog4JFileOpenAction() {
         return loadLog4JAction;
-    }
-
-    Action getUtilLoggingJFileOpenAction() {
-        return loadUtilLoggingAction;
     }
 
     public Action getFileSaveAction() {
