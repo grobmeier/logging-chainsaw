@@ -133,7 +133,6 @@ public class ChainsawToolBarAndMenus implements ChangeListener {
             clearAllMarkersAction,
             scrollToTopAction,
             clearAction,
-            fileMenu.getFileSaveAction(),
             toggleDetailPaneAction,
             showPreferencesAction,
             showColorPanelAction,
@@ -767,7 +766,6 @@ public class ChainsawToolBarAndMenus implements ChangeListener {
             toggleCyclicButton.setSelected(false);
         } else {
             activeTabMenu.setEnabled(true);
-            fileMenu.getFileSaveAction().setEnabled(true);
             pauseButton.getModel().setSelected(logPanel.isPaused());
             toggleCyclicButton.setSelected(logPanel.isCyclic());
             logui.getStatusBar().setPaused(logPanel.isPaused(), logPanel.getIdentifier());

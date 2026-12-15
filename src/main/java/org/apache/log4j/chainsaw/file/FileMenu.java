@@ -78,6 +78,8 @@ public class FileMenu extends JMenu {
         //                "Open remote util.logging XML-formatted file (.xml or .zip)...", true);
 
         saveAction = new FileSaveAction(logUI);
+        // FileSaveAction opens the destination without writing the events.
+        saveAction.setEnabled(false);
 
         JMenuItem loadReceiver = new JMenuItem(loadReceiverAction);
         JMenuItem loadLog4JFile = new JMenuItem(loadLog4JAction);
