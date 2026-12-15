@@ -46,14 +46,13 @@ public abstract class ChainsawReceiverSkeleton implements ChainsawReceiver {
     protected Level thresholdLevel = Level.TRACE;
 
     private List<ChainsawEventBatchListener> m_eventListeners;
-    private WorkQueue m_worker;
+    private final WorkQueue m_worker = new WorkQueue();
     private final Object mutex = new Object();
     private int m_sleepInterval = 1000;
-    private boolean m_paused = false;
+    private volatile boolean m_paused = false;
 
     public ChainsawReceiverSkeleton() {
         m_eventListeners = new ArrayList<>();
-        m_worker = new WorkQueue();
     }
 
     @Override
@@ -149,6 +148,12 @@ public abstract class ChainsawReceiverSkeleton implements ChainsawReceiver {
         m_worker.enqueue(event);
     }
 
+    protected final void deliverBatch(List<ChainsawLoggingEvent> events) {
+        for (ChainsawEventBatchListener listener : m_eventListeners) {
+            listener.receiveChainsawEventBatch(events);
+        }
+    }
+
     /**
      * Queue of Events are placed in here, which are picked up by an asychronous
      * thread. The WorkerThread looks for events once a second and processes all
@@ -158,13 +163,12 @@ public abstract class ChainsawReceiverSkeleton implements ChainsawReceiver {
         final ArrayList<ChainsawLoggingEvent> queue = new ArrayList<>();
         Thread workerThread;
 
-        protected WorkQueue() {
-            workerThread = new WorkerThread();
-            workerThread.start();
-        }
-
         public final void enqueue(ChainsawLoggingEvent event) {
             synchronized (mutex) {
+                if (workerThread == null) {
+                    workerThread = new WorkerThread();
+                    workerThread.start();
+                }
                 queue.add(event);
                 mutex.notify();
             }
@@ -172,7 +176,9 @@ public abstract class ChainsawReceiverSkeleton implements ChainsawReceiver {
 
         public final void stop() {
             synchronized (mutex) {
-                workerThread.interrupt();
+                if (workerThread != null) {
+                    workerThread.interrupt();
+                }
             }
         }
 
@@ -204,9 +210,7 @@ public abstract class ChainsawReceiverSkeleton implements ChainsawReceiver {
                         }
                     }
 
-                    for (ChainsawEventBatchListener evtListner : m_eventListeners) {
-                        evtListner.receiveChainsawEventBatch(innerList);
-                    }
+                    deliverBatch(innerList);
 
                     if (getQueueInterval() > 1000) {
                         try {
