@@ -179,26 +179,12 @@ public class LogUI extends JFrame {
     private void createDragAndDrop() {
         FileDnDTarget dnDTarget = new FileDnDTarget(tabbedPane);
         dnDTarget.addPropertyChangeListener("fileList", evt -> {
-            final List fileList = (List) evt.getNewValue();
-
-            Thread thread = new Thread(() -> {
-                logger.debug("Loading files: {}", fileList);
-
-                for (Object aFileList : fileList) {
-                    File file = (File) aFileList;
-
-                    try {
-                        getStatusBar().setMessage("Loading " + file.getAbsolutePath() + "...");
-                    } catch (Exception e) {
-                        String errorMsg = "Failed to import a file";
-                        logger.error(errorMsg, e);
-                        getStatusBar().setMessage(errorMsg);
-                    }
+            List<?> files = (List<?>) evt.getNewValue();
+            EventQueue.invokeLater(() -> {
+                for (Object file : files) {
+                    openLogFile((File) file, true);
                 }
             });
-
-            thread.setPriority(Thread.MIN_PRIORITY);
-            thread.start();
         });
     }
 
