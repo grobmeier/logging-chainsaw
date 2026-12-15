@@ -1,0 +1,169 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to you under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package org.apache.log4j.chainsaw.receiver;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.lang.reflect.InvocationTargetException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
+import javax.swing.SwingUtilities;
+import org.apache.log4j.chainsaw.logevents.ChainsawLoggingEvent;
+import org.apache.log4j.chainsaw.logevents.ChainsawLoggingEventBuilder;
+import org.apache.log4j.chainsaw.logevents.Level;
+
+/** A single tab with a local text file. */
+public final class TextLogReceiver extends ChainsawReceiverSkeleton {
+    private final Path file;
+    private final boolean follow;
+    private final Consumer<String> status;
+    private volatile Thread worker;
+
+    public TextLogReceiver(Path file, boolean follow, Consumer<String> status) {
+        this.file = file;
+        this.follow = follow;
+        this.status = status;
+        setName(file.getFileName().toString());
+    }
+
+    public boolean isRunning() {
+        return worker != null;
+    }
+
+    public boolean isLive() {
+        return follow;
+    }
+
+    @Override
+    public synchronized void start() {
+        if (worker != null) {
+            return;
+        }
+        worker = new Thread(this::read, "Chainsaw text reader");
+        worker.setDaemon(true);
+        worker.start();
+    }
+
+    @Override
+    public synchronized void shutdown() {
+        if (worker != null) {
+            worker.interrupt();
+            worker = null;
+            status.accept("Stopped " + getName());
+        }
+    }
+
+    private void read() {
+        String result = "Reading failed for " + getName();
+        try {
+            Lines lines = new Lines();
+            LogFileReader reader = new LogFileReader(file);
+            do {
+                reader.readAvailable(lines);
+                if (follow) {
+                    Thread.sleep(500);
+                }
+            } while (follow);
+            lines.finish();
+            result = "Finished reading " + getName();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (IOException e) {
+            result = "Cannot read " + getName() + ". " + e.getMessage();
+        } finally {
+            synchronized (this) {
+                if (worker == Thread.currentThread()) {
+                    worker = null;
+                    status.accept(result);
+                }
+            }
+        }
+    }
+
+    /** Keep incomplete bytes until a newline, even if a UTF-8 character spans reads. */
+    final class Lines {
+        private final ByteArrayOutputStream partial = new ByteArrayOutputStream();
+        private final List<ChainsawLoggingEvent> events = new ArrayList<>();
+        private final Thread owner = Thread.currentThread();
+
+        void accept(byte[] bytes, int count) throws IOException, InterruptedException {
+            if (owner.isInterrupted()) {
+                throw new InterruptedException();
+            }
+            for (int i = 0; i < count; i++) {
+                if (bytes[i] == '\n') {
+                    addLine();
+                } else if (partial.size() >= 1024 * 1024) {
+                    throw new IOException("A log line exceeds 1 MiB.");
+                } else {
+                    partial.write(bytes[i]);
+                }
+            }
+            flush();
+        }
+
+        void discardPartialLine() {
+            partial.reset();
+        }
+
+        void finish() throws InterruptedException {
+            if (partial.size() > 0) {
+                addLine();
+                flush();
+            }
+        }
+
+        private void addLine() throws InterruptedException {
+            String message = partial.toString(StandardCharsets.UTF_8);
+            partial.reset();
+            if (message.endsWith("\r")) {
+                message = message.substring(0, message.length() - 1);
+            }
+            events.add(new ChainsawLoggingEventBuilder()
+                    .setTimestamp(Instant.now())
+                    .setLogger(getName())
+                    .setLevel(Level.INFO)
+                    .setMessage(message)
+                    .create());
+            if (events.size() == 256) {
+                flush();
+            }
+        }
+
+        private void flush() throws InterruptedException {
+            if (events.isEmpty()) {
+                return;
+            }
+            // Wait for this batch before reading more, so a fast producer cannot flood the event queue.
+            List<ChainsawLoggingEvent> batch = List.copyOf(events);
+            events.clear();
+            try {
+                SwingUtilities.invokeAndWait(() -> {
+                    if (worker == owner && !getPaused()) {
+                        deliverBatch(batch);
+                    }
+                });
+            } catch (InvocationTargetException e) {
+                throw new IllegalStateException(e.getCause());
+            }
+        }
+    }
+}
