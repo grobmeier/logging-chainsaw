@@ -178,7 +178,7 @@ public class LogFilePatternReceiver extends ChainsawReceiverSkeleton {
     private static final String VALID_DATEFORMAT_CHARS = "GyYMwWDdFEuaHkKhmsSzZX";
     private static final String VALID_DATEFORMAT_CHAR_PATTERN = "[" + VALID_DATEFORMAT_CHARS + "]";
 
-    private Rule expressionRule;
+    private volatile Rule expressionRule;
 
     private Map<String, String> currentMap;
     private List<String> additionalLines;
@@ -282,12 +282,21 @@ public class LogFilePatternReceiver extends ChainsawReceiverSkeleton {
     }
 
     /**
-     * Mutator
-     *
-     * @param filterExpression
+     * Replace the filter for subsequent events. A blank expression clears the filter.
+     * @throws IllegalArgumentException if the expression is invalid
      */
     public void setFilterExpression(String filterExpression) {
+        Rule rule = null;
+        if (filterExpression != null && !filterExpression.isBlank()) {
+            try {
+                rule = ExpressionRule.getRule(filterExpression);
+            } catch (RuntimeException ex) {
+                throw new IllegalArgumentException(
+                        "Invalid filter '" + filterExpression + "'. Try LEVEL >= WARN or clear the filter.", ex);
+            }
+        }
         this.filterExpression = filterExpression;
+        this.expressionRule = rule;
     }
 
     /**
@@ -596,12 +605,8 @@ public class LogFilePatternReceiver extends ChainsawReceiverSkeleton {
      * @return true if expression isn't set, or the result of the evaluation otherwise
      */
     private boolean passesExpression(ChainsawLoggingEvent event) {
-        if (event != null) {
-            if (expressionRule != null) {
-                //                return (expressionRule.evaluate(event, null));
-            }
-        }
-        return true;
+        Rule rule = expressionRule;
+        return rule == null || rule.evaluate(event, null);
     }
 
     /**
@@ -685,13 +690,6 @@ public class LogFilePatternReceiver extends ChainsawReceiverSkeleton {
         }
         // if custom level definitions exist, parse them
         updateCustomLevelDefinitionMap();
-        try {
-            if (filterExpression != null) {
-                expressionRule = ExpressionRule.getRule(filterExpression);
-            }
-        } catch (Exception e) {
-            logger.warn("Invalid filter expression: " + filterExpression, e);
-        }
 
         List<String> buildingKeywords = new ArrayList<>();
 
