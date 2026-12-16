@@ -589,6 +589,9 @@ public class ReceiversPanel extends JPanel implements SettingsListener {
 
                             final PropertyDescriptor[] descriptors = crFactory.getPropertyDescriptors();
                             panel.getOkPanel().getOkButton().addActionListener(e2 -> {
+                                if (!panel.finishEditing()) {
+                                    return;
+                                }
                                 ChainsawReceiver receiver = panel.getReceiver();
                                 if (receiver.getName() != null
                                         && !receiver.getName().trim().isEmpty()) {

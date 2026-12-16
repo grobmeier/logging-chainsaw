@@ -103,9 +103,11 @@ public class NewReceiverDialogPanel extends JPanel {
         return okPanel;
     }
 
-    /**
-     *
-     */
+    /** Commit the active editor before starting the receiver. */
+    public boolean finishEditing() {
+        return pluginEditorPanel.finishEditing();
+    }
+
     public ChainsawReceiver getReceiver() {
         return this.pluginEditorPanel.getPlugin();
     }

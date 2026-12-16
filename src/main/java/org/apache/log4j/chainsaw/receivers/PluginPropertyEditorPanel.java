@@ -18,6 +18,7 @@ package org.apache.log4j.chainsaw.receivers;
 
 import java.awt.*;
 import java.beans.PropertyDescriptor;
+import java.lang.reflect.InvocationTargetException;
 import java.util.*;
 import java.util.List;
 import javax.swing.*;
@@ -42,6 +43,9 @@ public class PluginPropertyEditorPanel extends JPanel {
 
     private final JScrollPane scrollPane = new JScrollPane();
     private final JTable propertyTable = new JTable();
+    private final JLabel validationError = new JLabel();
+    private int invalidRow = -1;
+    private Object rejectedValue;
 
     private ChainsawReceiver m_receiver;
     private TableModel defaultModel = new DefaultTableModel(new String[] {"Property", "Value"}, 1);
@@ -65,6 +69,8 @@ public class PluginPropertyEditorPanel extends JPanel {
         scrollPane.setViewportView(propertyTable);
 
         add(scrollPane, BorderLayout.CENTER);
+        validationError.setVisible(false);
+        add(validationError, BorderLayout.SOUTH);
 
         propertyTable.setModel(defaultModel = new DefaultTableModel(new String[] {"Property", "Value"}, 1));
     }
@@ -82,6 +88,7 @@ public class PluginPropertyEditorPanel extends JPanel {
      */
     public final void setReceiverAndProperties(ChainsawReceiver plugin, PropertyDescriptor[] descriptors) {
         this.m_receiver = plugin;
+        clearValidationError();
 
         if (descriptors != null) {
             PluginPropertyTableModel model = new PluginPropertyTableModel(descriptors);
@@ -92,6 +99,19 @@ public class PluginPropertyEditorPanel extends JPanel {
             propertyTable.setModel(defaultModel);
             propertyTable.setEnabled(false);
         }
+    }
+
+    private void clearValidationError() {
+        invalidRow = -1;
+        rejectedValue = null;
+        validationError.setVisible(false);
+    }
+
+    public boolean finishEditing() {
+        if (propertyTable.isEditing() && !propertyTable.getCellEditor().stopCellEditing()) {
+            return false;
+        }
+        return invalidRow == -1;
     }
 
     /**
@@ -174,6 +194,9 @@ public class PluginPropertyEditorPanel extends JPanel {
 
             switch (col) {
                 case 1:
+                    if (row == invalidRow) {
+                        return rejectedValue;
+                    }
                     try {
 
                         Object object = d.getReadMethod().invoke(m_receiver);
@@ -246,7 +269,20 @@ public class PluginPropertyEditorPanel extends JPanel {
 
                 try {
                     descriptors[rowIndex].getWriteMethod().invoke(m_receiver, aValue);
+                    if (invalidRow == rowIndex) {
+                        clearValidationError();
+                    }
                     fireTableCellUpdated(rowIndex, columnIndex);
+                } catch (InvocationTargetException ex) {
+                    if (ex.getCause() instanceof IllegalArgumentException) {
+                        invalidRow = rowIndex;
+                        rejectedValue = aValue;
+                        validationError.setText(ex.getCause().getMessage());
+                        validationError.setVisible(true);
+                        fireTableCellUpdated(rowIndex, columnIndex);
+                    } else {
+                        logger.error("Failed to modify the receiver", ex);
+                    }
                 } catch (IllegalArgumentException e) {
                     // ignore
                 } catch (Exception e) {
