@@ -249,7 +249,12 @@ public final class SettingsManager {
 
             try {
                 writeMethod.invoke(rx, config.get(d.getPropertyType(), "receiver." + d.getDisplayName()));
-            } catch (IllegalAccessException | IllegalArgumentException | InvocationTargetException ex) {
+            } catch (InvocationTargetException ex) {
+                if (ex.getCause() instanceof IllegalArgumentException) {
+                    throw (IllegalArgumentException) ex.getCause();
+                }
+                logger.error(ex);
+            } catch (IllegalAccessException | IllegalArgumentException ex) {
                 logger.error(ex);
             }
         }

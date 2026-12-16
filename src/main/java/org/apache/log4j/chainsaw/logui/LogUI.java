@@ -543,7 +543,13 @@ public class LogUI extends JFrame {
                 if (crFactory.getReceiverName().equals(typeToLoad)) {
                     ChainsawReceiver rx = crFactory.create();
                     rx.setName(receiverName);
-                    settingsManager.loadSettingsForReceiver(rx);
+                    try {
+                        settingsManager.loadSettingsForReceiver(rx);
+                    } catch (IllegalArgumentException ex) {
+                        JOptionPane.showMessageDialog(
+                                this, ex.getMessage(), "Cannot load receiver", JOptionPane.ERROR_MESSAGE);
+                        return;
+                    }
                     addReceiver(rx);
 
                     rx.start();
