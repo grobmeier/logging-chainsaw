@@ -24,14 +24,17 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.function.Consumer;
 import javax.swing.SwingUtilities;
 import org.apache.log4j.chainsaw.logevents.ChainsawLoggingEvent;
+import org.apache.log4j.xml.XMLDecoder;
 
 /** A single tab with a local text file or the standard output of an SSH command. */
 public final class TextLogReceiver extends ChainsawReceiverSkeleton {
     private final Path file;
     private final boolean follow;
+    private final boolean xmlSnapshot;
     private final ProcessBuilder command;
     private final Consumer<String> status;
     private volatile Thread worker;
@@ -39,7 +42,9 @@ public final class TextLogReceiver extends ChainsawReceiverSkeleton {
 
     public TextLogReceiver(Path file, boolean follow, Consumer<String> status) {
         this.file = file;
-        this.follow = follow;
+        String name = file.getFileName().toString().toLowerCase(Locale.ROOT);
+        this.xmlSnapshot = name.endsWith(".xml") || name.endsWith(".zip");
+        this.follow = follow && !xmlSnapshot;
         this.command = null;
         this.status = status;
         setName(file.getFileName().toString());
@@ -81,6 +86,7 @@ public final class TextLogReceiver extends ChainsawReceiverSkeleton {
 
     TextLogReceiver(String name, ProcessBuilder command, Consumer<String> status) {
         this.file = null;
+        this.xmlSnapshot = false;
         this.follow = false;
         this.command = command;
         this.status = status;
@@ -122,7 +128,16 @@ public final class TextLogReceiver extends ChainsawReceiverSkeleton {
         String result = "Reading failed for " + getName();
         try {
             Lines lines = new Lines();
-            if (file != null) {
+            if (xmlSnapshot) {
+                for (ChainsawLoggingEvent event :
+                        new XMLDecoder().decode(file.toUri().toURL())) {
+                    lines.events.add(event);
+                    if (lines.events.size() >= 256) {
+                        lines.flush();
+                    }
+                }
+                lines.flush();
+            } else if (file != null) {
                 LogFileReader reader = new LogFileReader(file);
                 do {
                     lines.receivedLine = false;

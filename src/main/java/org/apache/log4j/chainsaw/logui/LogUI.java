@@ -193,7 +193,8 @@ public class LogUI extends JFrame {
             JOptionPane.showMessageDialog(this, "Select a readable log file.", "Open log", JOptionPane.WARNING_MESSAGE);
             return;
         }
-        openTextLog(new TextLogReceiver(file.toPath(), follow, this::streamStatus), follow ? "Following " : "Reading ");
+        TextLogReceiver receiver = new TextLogReceiver(file.toPath(), follow, this::streamStatus);
+        openTextLog(receiver, receiver.isLive() ? "Following " : "Reading ");
     }
 
     public void streamSsh(String host, String command) {
