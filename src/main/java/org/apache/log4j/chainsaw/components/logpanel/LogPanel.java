@@ -167,6 +167,7 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
     private ColorizedEventAndSearchMatchThumbnail colorizedEventAndSearchMatchThumbnail;
     private EventTimeDeltaMatchThumbnail eventTimeDeltaMatchThumbnail;
     private ChainsawReceiver receiver;
+    private ChainsawEventBatchListener batchListener;
     private Map<String, RuleColorizer> allColorizers;
 
     /**
@@ -2857,6 +2858,10 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
         return receiver;
     }
 
+    public void setBatchListener(ChainsawEventBatchListener listener) {
+        batchListener = listener;
+    }
+
     public void setReceiver(ChainsawReceiver rx) {
         receiver = rx;
         receiver.addPropertyChangeListener(((pce) -> {
@@ -2951,6 +2956,9 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
                     // Don't scroll, just maintain selection...
                     table.setRowSelectionInterval(newIndex, newIndex);
                 }
+            }
+            if (batchListener != null) {
+                batchListener.receiveChainsawEventBatch(events);
             }
         });
     }

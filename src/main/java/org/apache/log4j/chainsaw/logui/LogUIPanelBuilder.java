@@ -43,6 +43,7 @@ public class LogUIPanelBuilder {
 
     ChainsawTabbedPane tabbedPane;
     List<LogPanel> identifierPanels;
+    final ExpressionTabs expressionTabs = new ExpressionTabs();
     ChainsawToolBarAndMenus chainsawToolBarAndMenus;
     private Map<String, Component> panelMap;
 
@@ -75,7 +76,7 @@ public class LogUIPanelBuilder {
         allColorizers.put(ChainsawConstants.DEFAULT_COLOR_RULE_NAME, colorizer);
     }
 
-    void buildLogPanel(boolean customExpression, final String ident, final ChainsawReceiver rx)
+    LogPanel buildLogPanel(boolean customExpression, final String ident, final ChainsawReceiver rx)
             throws IllegalArgumentException {
         final LogPanel thisPanel = new LogPanel(
                 settingsManager,
@@ -85,16 +86,12 @@ public class LogUIPanelBuilder {
                 allColorizers,
                 globalRuleColorizer);
 
-        if (!customExpression && rx != null) {
-            thisPanel.setReceiver(rx);
-        }
-
-        /*
-         * Now add the panel as a batch listener so it can handle it's own
-         * batchs
-         */
         if (!customExpression) {
             identifierPanels.add(thisPanel);
+            thisPanel.setBatchListener(expressionTabs);
+            if (rx != null) {
+                thisPanel.setReceiver(rx);
+            }
         }
 
         TabIconHandler iconHandler = new TabIconHandler(ident, tabbedPane);
@@ -139,5 +136,6 @@ public class LogUIPanelBuilder {
         });
 
         logger.debug("added tab {}", ident);
+        return thisPanel;
     }
 }

@@ -433,7 +433,10 @@ public class LogUI extends JFrame {
                 }
             }
 
-            logUIPanelBuilder.buildLogPanel(true, ident, null);
+            LogPanel tab = logUIPanelBuilder.buildLogPanel(true, ident, null);
+            tab.receiveChainsawEventBatch(list);
+            logUIPanelBuilder.expressionTabs.add(rule, tab);
+            EventQueue.invokeLater(() -> tabbedPane.setSelectedComponent(tab));
         } catch (IllegalArgumentException iae) {
             statusBar.setMessage("Unable to add tab using expression: " + ident + ", reason: " + iae.getMessage());
         }
