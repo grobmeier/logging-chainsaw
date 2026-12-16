@@ -757,6 +757,7 @@ public class ChainsawToolBarAndMenus implements ChangeListener {
         LogPanel logPanel = logui.getCurrentLogPanel();
 
         fileMenu.getStopAction().setEnabled(logui.isReading());
+        fileMenu.getFileSaveAction().setEnabled(logPanel != null);
         boolean activateLogPanelActions = true;
 
         if (logPanel == null) {

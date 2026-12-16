@@ -52,7 +52,7 @@ public class FileMenu extends JMenu {
 
         loadLog4JAction = new AbstractAction("Open and Follow…", new ImageIcon(ChainsawIcons.FILE_OPEN)) {
             public void actionPerformed(ActionEvent e) {
-                chooseFile(logUI, true);
+                chooseFile(logUI, true, new JFileChooser());
             }
         };
         loadLog4JAction.putValue(
@@ -69,7 +69,6 @@ public class FileMenu extends JMenu {
         stopAction.setEnabled(false);
 
         saveAction = new FileSaveAction(logUI);
-        // FileSaveAction opens the destination without writing the events.
         saveAction.setEnabled(false);
 
         exitAction = new AbstractAction() {
@@ -91,7 +90,7 @@ public class FileMenu extends JMenu {
         add(loadLog4JAction);
         add(new AbstractAction("Open Snapshot…") {
             public void actionPerformed(ActionEvent e) {
-                chooseFile(logUI, false);
+                chooseFile(logUI, false, new JFileChooser());
             }
         });
         add(new AbstractAction("Stream over SSH…") {
@@ -100,6 +99,7 @@ public class FileMenu extends JMenu {
             }
         });
         add(stopAction);
+        add(saveAction);
         addSeparator();
         add(loadReceiverAction);
 
@@ -115,9 +115,8 @@ public class FileMenu extends JMenu {
         }
     }
 
-    private void chooseFile(LogUI logUI, boolean follow) {
-        JFileChooser chooser = new JFileChooser();
-        chooser.setDialogTitle(follow ? "Open and follow a text log" : "Open a text log snapshot");
+    static void chooseFile(LogUI logUI, boolean follow, JFileChooser chooser) {
+        chooser.setDialogTitle(follow ? "Open and follow a text log" : "Open a text, XML or ZIP snapshot");
         if (chooser.showOpenDialog(logUI) == JFileChooser.APPROVE_OPTION) {
             logUI.openLogFile(chooser.getSelectedFile(), follow);
         }
