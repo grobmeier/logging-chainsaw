@@ -24,7 +24,6 @@ import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.time.Instant;
 import java.util.*;
-import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
@@ -523,6 +522,7 @@ public class LogFilePatternReceiver extends ChainsawReceiverSkeleton {
      * @throws IOException
      */
     protected void process(BufferedReader bufferedReader) throws IOException {
+        int threadGroup = logFormat.contains("(THREAD)") ? matchingKeywords.indexOf(THREAD) + 1 : 0;
         Matcher eventMatcher;
         Matcher exceptionMatcher;
         String readLine;
@@ -551,7 +551,7 @@ public class LogFilePatternReceiver extends ChainsawReceiverSkeleton {
                         append(event);
                     }
                 }
-                currentMap.putAll(processEvent(eventMatcher.toMatchResult()));
+                currentMap.putAll(processEvent(eventMatcher, input, threadGroup));
             } else if (exceptionMatcher.matches()) {
                 // an exception line
                 additionalLines.add(input);
@@ -609,21 +609,46 @@ public class LogFilePatternReceiver extends ChainsawReceiverSkeleton {
         return rule == null || rule.evaluate(event, null);
     }
 
+    private static int threadEnd(String input, int start) {
+        int depth = 1;
+        for (int i = start; i < input.length(); i++) {
+            char c = input.charAt(i);
+            if (c == '(') {
+                depth++;
+            } else if (c == ')' && --depth == 0) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
     /**
      * Convert the match into a map.
      * <p>
      * Relies on the fact that the matchingKeywords list is in the same
      * order as the groups in the regular expression
      *
-     * @param result
      * @return map
      */
-    private Map<String, String> processEvent(MatchResult result) {
+    private Map<String, String> processEvent(Matcher result, String input, int threadGroup) {
+        if (threadGroup > 0) {
+            int start = result.start(threadGroup);
+            int end = threadEnd(input, start);
+            if (end > result.end(threadGroup)) {
+                // Hide inner delimiters for matching only. Keep offsets into the original line.
+                String thread = input.substring(start, end).replace(')', ' ');
+                Matcher nested = regexpPattern.matcher(input.substring(0, start) + thread + input.substring(end));
+                if (nested.matches()) {
+                    result = nested;
+                }
+            }
+        }
+
         Map<String, String> map = new HashMap<>();
         // group zero is the entire match - process all other groups
         for (int i = 1; i < result.groupCount() + 1; i++) {
             String key = matchingKeywords.get(i - 1);
-            String value = result.group(i);
+            String value = input.substring(result.start(i), result.end(i));
             map.put(key, value);
         }
         return map;

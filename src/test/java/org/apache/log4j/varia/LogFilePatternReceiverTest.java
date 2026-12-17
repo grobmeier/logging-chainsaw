@@ -24,6 +24,7 @@ import java.io.StringReader;
 import java.util.ArrayList;
 import java.util.List;
 import org.apache.log4j.chainsaw.logevents.ChainsawLoggingEvent;
+import org.apache.log4j.chainsaw.logevents.Level;
 import org.junit.Test;
 
 public class LogFilePatternReceiverTest {
@@ -31,11 +32,15 @@ public class LogFilePatternReceiverTest {
 
     // Capture the events before the asynchronous delivery queue.
     private static class Receiver extends LogFilePatternReceiver {
-        private final List<String> messages = new ArrayList<>();
+        private final List<ChainsawLoggingEvent> events = new ArrayList<>();
 
         Receiver(String filter) {
+            this("LEVEL LOGGER - MESSAGE", filter);
+        }
+
+        Receiver(String format, String filter) {
             setFileURL("file:///sample.log");
-            setLogFormat("LEVEL LOGGER - MESSAGE");
+            setLogFormat(format);
             setFilterExpression(filter);
             initialize();
             createPattern();
@@ -43,14 +48,65 @@ public class LogFilePatternReceiverTest {
 
         @Override
         public void append(ChainsawLoggingEvent event) {
-            messages.add(event.m_message);
+            events.add(event);
         }
 
         List<String> read(String input) throws IOException {
-            messages.clear();
-            process(new BufferedReader(new StringReader(input)));
-            return List.copyOf(messages);
+            List<String> messages = new ArrayList<>();
+            for (ChainsawLoggingEvent event : readEvents(input)) {
+                messages.add(event.m_message);
+            }
+            return messages;
         }
+
+        List<ChainsawLoggingEvent> readEvents(String input) throws IOException {
+            events.clear();
+            process(new BufferedReader(new StringReader(input)));
+            return List.copyOf(events);
+        }
+    }
+
+    @Test
+    public void preservesCamelThreadAndTheFollowingRecord() throws IOException {
+        Receiver receiver = new Receiver("(THREAD) LEVEL LOGGER - MESSAGE", null);
+        List<ChainsawLoggingEvent> rows = receiver.readEvents(
+                "(Camel (camel-1) thread #17 - Split) INFO app - works\n(main) WARN next - retry\n");
+        assertEquals(2, rows.size());
+        assertRow(rows.get(0), "Camel (camel-1) thread #17 - Split", Level.INFO, "app", "works");
+        assertRow(rows.get(1), "main", Level.WARN, "next", "retry");
+    }
+
+    @Test
+    public void ignoresLevelLikeTextInsideThreadAndMessage() throws IOException {
+        Receiver receiver = new Receiver("(THREAD) LEVEL LOGGER - MESSAGE", "LEVEL >= WARN");
+        List<ChainsawLoggingEvent> rows =
+                receiver.readEvents("(pool (worker (one)) INFO fake - task) ERROR real - (ok) WARN other - done\n");
+        assertEquals(1, rows.size());
+        assertRow(rows.get(0), "pool (worker (one)) INFO fake - task", Level.ERROR, "real", "(ok) WARN other - done");
+    }
+
+    @Test
+    public void respectsFieldsBeforeTheThreadAndParenthesesInTheMessage() throws IOException {
+        Receiver receiver = new Receiver("LOGGER (THREAD) LEVEL - MESSAGE", null);
+        List<ChainsawLoggingEvent> rows =
+                receiver.readEvents("app (pool (one) INFO - worker) WARN - (ok) ERROR - done\n");
+        assertEquals(1, rows.size());
+        assertRow(rows.get(0), "pool (one) INFO - worker", Level.WARN, "app", "(ok) ERROR - done");
+    }
+
+    @Test
+    public void leavesBracketedThreadNamesAlone() throws IOException {
+        Receiver receiver = new Receiver("[THREAD] LEVEL LOGGER - MESSAGE", null);
+        List<ChainsawLoggingEvent> rows = receiver.readEvents("[pool (one)] INFO app - (ready)\n");
+        assertEquals(1, rows.size());
+        assertRow(rows.get(0), "pool (one)", Level.INFO, "app", "(ready)");
+    }
+
+    private static void assertRow(ChainsawLoggingEvent row, String thread, Level level, String logger, String message) {
+        assertEquals(thread, row.m_threadName);
+        assertEquals(level, row.m_level);
+        assertEquals(logger, row.m_logger);
+        assertEquals(message, row.m_message);
     }
 
     @Test
