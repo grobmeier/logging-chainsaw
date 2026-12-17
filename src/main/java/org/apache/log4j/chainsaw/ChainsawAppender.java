@@ -17,28 +17,33 @@
 package org.apache.log4j.chainsaw;
 
 import java.time.Instant;
+import java.util.List;
+import javax.swing.SwingUtilities;
+import org.apache.log4j.chainsaw.logevents.ChainsawLoggingEvent;
 import org.apache.log4j.chainsaw.logevents.ChainsawLoggingEventBuilder;
 import org.apache.log4j.chainsaw.receiver.ChainsawReceiver;
 import org.apache.log4j.chainsaw.receiver.ChainsawReceiverSkeleton;
 import org.apache.logging.log4j.core.LogEvent;
-import org.apache.logging.log4j.core.appender.AbstractOutputStreamAppender;
+import org.apache.logging.log4j.core.appender.AbstractAppender;
+import org.apache.logging.log4j.core.config.Property;
 import org.apache.logging.log4j.core.config.plugins.Plugin;
 import org.apache.logging.log4j.core.config.plugins.PluginAttribute;
 import org.apache.logging.log4j.core.config.plugins.PluginFactory;
 
 @Plugin(name = "ChainsawAppender", category = "Core", elementType = "appender", printObject = true)
-public final class ChainsawAppender extends AbstractOutputStreamAppender {
+public final class ChainsawAppender extends AbstractAppender {
 
-    private ChainsawAppenderReceiver receiver = new ChainsawAppenderReceiver();
+    private final ChainsawAppenderReceiver receiver = new ChainsawAppenderReceiver();
+
+    // Rendering a log row can itself produce log events. Only the Swing thread accesses this flag.
+    private boolean delivering;
 
     private ChainsawAppender(String name) {
-        super(name, null, null, true, true, null);
+        super(name, null, null, true, Property.EMPTY_ARRAY);
     }
 
     @PluginFactory
     public static ChainsawAppender createAppender(@PluginAttribute("name") String name) {
-        System.out.println("create the chainsaw appender");
-
         if (name == null) {
             LOGGER.error("No name provided for ChainsawAppender");
             return null;
@@ -49,6 +54,9 @@ public final class ChainsawAppender extends AbstractOutputStreamAppender {
 
     @Override
     public void append(final LogEvent event) {
+        if (!isStarted() || receiver.getPaused() || (SwingUtilities.isEventDispatchThread() && delivering)) {
+            return;
+        }
         ChainsawLoggingEventBuilder builder = new ChainsawLoggingEventBuilder();
 
         builder.setLevelFromString(event.getLevel().name())
@@ -57,14 +65,27 @@ public final class ChainsawAppender extends AbstractOutputStreamAppender {
                 .setThreadName(event.getThreadName())
                 .setTimestamp(Instant.ofEpochMilli(event.getInstant().getEpochMillisecond()));
 
-        receiver.append(builder.create());
+        var batch = List.of(builder.create());
+        SwingUtilities.invokeLater(() -> {
+            if (isStarted() && !receiver.getPaused()) {
+                delivering = true;
+                try {
+                    receiver.deliver(batch);
+                } finally {
+                    delivering = false;
+                }
+            }
+        });
     }
 
     public ChainsawReceiver getReceiver() {
         return receiver;
     }
 
-    class ChainsawAppenderReceiver extends ChainsawReceiverSkeleton {
+    static class ChainsawAppenderReceiver extends ChainsawReceiverSkeleton {
+        void deliver(List<ChainsawLoggingEvent> events) {
+            deliverBatch(events);
+        }
 
         @Override
         public void start() {}
