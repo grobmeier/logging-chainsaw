@@ -380,19 +380,7 @@ public class LogUI extends JFrame {
 
         pack();
 
-        JPopupMenu tabPopup = new JPopupMenu();
-
-        Action hideCurrentTabAction = ceateHideCurrentTabAction();
-        Action hideOtherTabsAction = createHideOtherTabsAction();
-        Action showHiddenTabsAction = createShowHiddenTabsAction();
-
-        tabPopup.add(hideCurrentTabAction);
-        tabPopup.add(hideOtherTabsAction);
-        tabPopup.addSeparator();
-        tabPopup.add(showHiddenTabsAction);
-
-        final PopupListener tabPopupListener = new PopupListener(tabPopup);
-        tabbedPane.addMouseListener(tabPopupListener);
+        tabbedPane.addMouseListener(createTabPopupListener());
 
         int tooltipDisplayMillis = configuration.getInt("tooltipDisplayMillis", 4000);
         ToolTipManager.sharedInstance().setDismissDelay(tooltipDisplayMillis);
@@ -414,6 +402,21 @@ public class LogUI extends JFrame {
             displayPanel(ChainsawTabbedPane.ZEROCONF, false);
         }
         chainsawToolBarAndMenus.stateChange();
+    }
+
+    private PopupListener createTabPopupListener() {
+        JPopupMenu tabPopup = new JPopupMenu();
+
+        Action hideCurrentTabAction = createHideCurrentTabAction();
+        Action hideOtherTabsAction = createHideOtherTabsAction();
+        Action showHiddenTabsAction = createShowHiddenTabsAction();
+
+        tabPopup.add(hideCurrentTabAction);
+        tabPopup.add(hideOtherTabsAction);
+        tabPopup.addSeparator();
+        tabPopup.add(showHiddenTabsAction);
+
+        return new PopupListener(tabPopup);
     }
 
     private void createReceiversPanel(JPanel panePanel) {
@@ -674,7 +677,7 @@ public class LogUI extends JFrame {
         };
     }
 
-    private Action ceateHideCurrentTabAction() {
+    private Action createHideCurrentTabAction() {
         return new AbstractAction("Hide") {
             public void actionPerformed(ActionEvent e) {
                 Component selectedComp = tabbedPane.getSelectedComponent();
