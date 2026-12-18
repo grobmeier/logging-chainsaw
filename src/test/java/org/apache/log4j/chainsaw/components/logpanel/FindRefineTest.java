@@ -27,6 +27,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
+import javax.swing.JButton;
+import javax.swing.JLabel;
+import javax.swing.JMenu;
 import javax.swing.JTable;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
@@ -46,6 +49,82 @@ public class FindRefineTest {
 
     private LogUI ui;
     private LogPanel panel;
+
+    @Test
+    public void clearingAnExpressionKeepsHistoryAndTheOtherField() throws Exception {
+        assumeFalse(GraphicsEnvironment.isHeadless());
+        String original = System.getProperty("user.home");
+        System.setProperty("user.home", home.getRoot().getAbsolutePath());
+        try {
+            var file = home.newFile("history.log");
+            SwingUtilities.invokeAndWait(() -> {
+                ui = new LogUI(new SettingsManager());
+                ui.activateViewer();
+                ui.openLogFile(file, false);
+            });
+            SwingUtilities.invokeAndWait(() -> {
+                panel = ui.getCurrentLogPanel();
+                panel.receiveChainsawEventBatch(List.of(event("first"), event("second")));
+                panel.setRefineFocusText("LEVEL >= INFO");
+                panel.setFindText("LEVEL >= INFO");
+            });
+            await(() -> panel.getFilteredEvents().size() == 2
+                    && panel.getFilteredEvents().stream().allMatch(row -> row.isSearchMatch()));
+            SwingUtilities.invokeAndWait(() -> {
+                var find = control(panel, JLabel.class, "Find");
+                var refine = control(panel, JLabel.class, "Refine");
+                assertTrue(find.getLabelFor() instanceof JTextField);
+                assertTrue(refine.getLabelFor() instanceof JTextField);
+                control(panel, JButton.class, "Clear Find").doClick(0);
+                assertEquals("", ((JTextField) find.getLabelFor()).getText());
+                assertEquals("LEVEL >= INFO", panel.getRefineFocusText());
+                var combo = (AutoFilterComboBox)
+                        SwingUtilities.getAncestorOfClass(AutoFilterComboBox.class, find.getLabelFor());
+                assertTrue(combo.getModelData().contains("LEVEL >= INFO"));
+                control(panel, JButton.class, "Clear Refine").doClick(0);
+                assertEquals("", panel.getRefineFocusText());
+                panel.setFindText("LEVEL >= WARN");
+                var history = control(panel, JMenu.class, "History");
+                history.doClick(0);
+                history.getItem(1).doClick(0);
+                history.setPopupMenuVisible(false);
+                assertFalse(combo.getModelData().contains("LEVEL >= WARN"));
+                assertEquals("LEVEL >= WARN", panel.getFindText());
+                ((JTextField) find.getLabelFor()).setText("MSG ~= 'second'");
+                assertEquals("MSG ~= 'second'", panel.getFindText());
+                assertNotNull(combo.getClientProperty("JTextField.placeholderText"));
+                assertNotNull(control(panel, JButton.class, "Find previous"));
+                control(panel, JButton.class, "Find next").doClick(0);
+            });
+            await(() -> !panel.getFilteredEvents().get(0).isSearchMatch()
+                    && panel.getFilteredEvents().get(1).isSearchMatch());
+            SwingUtilities.invokeAndWait(() -> {
+                control(panel, JButton.class, "Clear Find").doClick(0);
+            });
+            await(() -> panel.getFilteredEvents().size() == 2
+                    && panel.getFilteredEvents().stream().noneMatch(row -> row.isSearchMatch()));
+        } finally {
+            SwingUtilities.invokeAndWait(() -> {
+                if (ui != null) {
+                    ui.getAllReceivers().forEach(receiver -> receiver.shutdown());
+                    ui.dispose();
+                }
+            });
+            System.setProperty("user.home", original);
+        }
+    }
+
+    private static <T extends javax.swing.JComponent> T control(Container parent, Class<T> type, String name) {
+        for (Component child : parent.getComponents()) {
+            if (type.isInstance(child)
+                    && name.equals(child.getAccessibleContext().getAccessibleName())) return type.cast(child);
+            if (child instanceof Container) {
+                T match = control((Container) child, type, name);
+                if (match != null) return match;
+            }
+        }
+        return null;
+    }
 
     @Test
     public void newerSearchWinsAndNewRowsUseBothRules() throws Exception {
