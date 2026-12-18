@@ -18,6 +18,8 @@ package org.apache.log4j.chainsaw.receiver;
 
 import static org.junit.Assert.*;
 
+import com.formdev.flatlaf.FlatDarkLaf;
+import com.formdev.flatlaf.FlatLightLaf;
 import java.awt.Color;
 import java.awt.Container;
 import java.util.ArrayList;
@@ -28,6 +30,7 @@ import org.apache.log4j.chainsaw.ChainsawCyclicBufferTableModel;
 import org.apache.log4j.chainsaw.LoggingEventWrapper;
 import org.apache.log4j.chainsaw.TableColorizingRenderer;
 import org.apache.log4j.chainsaw.color.RuleColorizer;
+import org.apache.log4j.chainsaw.components.elements.sorttable.JSortTable;
 import org.apache.log4j.chainsaw.components.logpanel.LogPanelPreferenceModel;
 import org.apache.log4j.chainsaw.logevents.ChainsawLoggingEvent;
 import org.apache.log4j.chainsaw.logevents.ChainsawLoggingEventBuilder;
@@ -123,5 +126,102 @@ public class EventDisplayTest {
         } finally {
             System.setProperty("user.home", original);
         }
+    }
+
+    @Test
+    public void selectionContrastsWithBothStripesInLightAndDark() throws Exception {
+        org.junit.Assume.assumeFalse(java.awt.GraphicsEnvironment.isHeadless());
+        String original = System.getProperty("user.home");
+        System.setProperty("user.home", home.getRoot().getAbsolutePath());
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                var previous = UIManager.getLookAndFeel();
+                try {
+                    for (LookAndFeel theme : new LookAndFeel[] {new FlatDarkLaf(), new FlatLightLaf()}) {
+                        install(theme);
+                        checkSelection(theme.getName());
+                    }
+                } finally {
+                    install(previous);
+                }
+            });
+        } finally {
+            System.setProperty("user.home", original);
+        }
+    }
+
+    private static void install(LookAndFeel theme) {
+        try {
+            UIManager.setLookAndFeel(theme);
+        } catch (UnsupportedLookAndFeelException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    private void checkSelection(String theme) {
+        var settings = new SettingsManager();
+        var config = settings.getGlobalConfiguration();
+        var colors = new RuleColorizer();
+        var model = new ChainsawCyclicBufferTableModel(5, colors, "selection");
+        var table = new JSortTable(model);
+        var renderer = new TableColorizingRenderer(
+                settings,
+                colors,
+                model,
+                new LogPanelPreferenceModel(config),
+                new ApplicationPreferenceModel(config),
+                true);
+        var parser = new TextLogParser("source");
+        var events = new ArrayList<ChainsawLoggingEvent>();
+        parser.accept("INFO app - ready", events);
+        parser.accept("WARN app - retry", events);
+        parser.finish(events);
+        for (var event : events) {
+            model.isAddRow(new LoggingEventWrapper(event));
+        }
+        int message = ChainsawColumns.INDEX_MESSAGE_COL_NAME - 1;
+        int level = ChainsawColumns.INDEX_LEVEL_COL_NAME - 1;
+        Color even = renderer.getTableCellRendererComponent(table, "ready", false, false, 0, message)
+                .getBackground();
+        Color odd = renderer.getTableCellRendererComponent(table, "retry", false, false, 1, message)
+                .getBackground();
+        for (boolean focus : new boolean[] {false, true}) {
+            var selected = renderer.getTableCellRendererComponent(table, "retry", true, focus, 1, message);
+            Color fill = selected.getBackground();
+            assertTrue(theme + " even " + contrast(fill, even), contrast(fill, even) >= 3);
+            assertTrue(theme + " odd " + contrast(fill, odd), contrast(fill, odd) >= 3);
+            var text = (JTextPane) ((Container) selected).getComponent(0);
+            var style = text.getStyledDocument().getCharacterElement(0).getAttributes();
+            assertEquals(fill, text.getBackground());
+            assertTrue(contrast(fill, javax.swing.text.StyleConstants.getForeground(style)) >= 4.5);
+            assertEquals(
+                    fill,
+                    renderer.getTableCellRendererComponent(table, "WARN", true, focus, 1, level)
+                            .getBackground());
+            model.getRow(1).updateColorRuleColors(Color.MAGENTA, Color.WHITE);
+            assertEquals(
+                    fill,
+                    renderer.getTableCellRendererComponent(table, "retry", true, focus, 1, message)
+                            .getBackground());
+            assertEquals(
+                    Color.MAGENTA,
+                    renderer.getTableCellRendererComponent(table, "retry", false, false, 1, message)
+                            .getBackground());
+        }
+    }
+
+    private static double contrast(Color a, Color b) {
+        double x = luminance(a) + 0.05;
+        double y = luminance(b) + 0.05;
+        return Math.max(x, y) / Math.min(x, y);
+    }
+
+    private static double luminance(Color color) {
+        return 0.2126 * linear(color.getRed()) + 0.7152 * linear(color.getGreen()) + 0.0722 * linear(color.getBlue());
+    }
+
+    private static double linear(int channel) {
+        double value = channel / 255.0;
+        return value <= 0.04045 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4);
     }
 }
