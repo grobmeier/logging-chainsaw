@@ -47,6 +47,7 @@ final class TextLogParser {
 
     private static final Genson JSON = new Genson();
     private final String source;
+    String journalCursor;
     private final StringBuilder message = new StringBuilder();
     private ChainsawLoggingEventBuilder pending;
 
@@ -60,6 +61,7 @@ final class TextLogParser {
 
     // A header completes the previous event. Plain lines can be delivered immediately.
     void accept(String line, List<ChainsawLoggingEvent> output) {
+        journalCursor = null;
         if (line.startsWith("{") && line.contains("\"__REALTIME_TIMESTAMP\"")) {
             ChainsawLoggingEvent event = journalEntry(line);
             if (event != null) {
@@ -106,6 +108,9 @@ final class TextLogParser {
             return null;
         }
         String text = journalMessage(fields.get("MESSAGE"));
+        if (text == null && fields.get("__CURSOR") instanceof String) {
+            text = "[Journal message unavailable]";
+        }
         if (text == null) {
             return null;
         }
@@ -131,6 +136,9 @@ final class TextLogParser {
         }
         if (unit instanceof String && !((String) unit).isBlank()) {
             event.setProperty("SERVICE", (String) unit);
+        }
+        if (fields.get("__CURSOR") instanceof String) {
+            journalCursor = (String) fields.get("__CURSOR");
         }
         return event;
     }
