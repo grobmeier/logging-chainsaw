@@ -31,6 +31,13 @@ More information can be found on the Chainsaw website: http://logging.apache.org
 
 Please start the ChainsawStarter class, which has a main method.
 
+## Select a theme
+
+On macOS, open the application preferences from the application menu.
+On other platforms, select **View → Show Application-wide Preferences…**.
+Select **Visuals**, then **FlatLaf Light**, **FlatLaf Dark** or a system theme.
+Click **OK** and restart Chainsaw. **Cancel** discards the pending theme change.
+
 ## Browse a large log
 
 Select **File → Browse Large Log…** for a static UTF-8 text file. Use First,
