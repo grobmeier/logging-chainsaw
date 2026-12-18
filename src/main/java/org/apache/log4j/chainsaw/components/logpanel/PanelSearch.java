@@ -34,12 +34,15 @@ final class PanelSearch {
         generation++;
     }
 
-    void start(List<LoggingEventWrapper> rows, Query find, Query refine, Runnable publish) {
+    void start(List<LoggingEventWrapper> rows, Query find, Query refine, Query activeFind, Runnable publish) {
         int request = ++generation;
         new Runnable() {
             private int index;
-            private final Map<ChainsawLoggingEvent, Map> highlights = new IdentityHashMap<>();
-            private final Map<ChainsawLoggingEvent, Map> visible = new IdentityHashMap<>();
+            private final Map<ChainsawLoggingEvent, Map> highlights =
+                    find == null ? null : new IdentityHashMap<>(rows.size());
+            private Map scratch = new HashMap();
+            private final Map<ChainsawLoggingEvent, Map> visible =
+                    refine == null || refine == find ? null : new IdentityHashMap<>(rows.size());
 
             @Override
             public void run() {
@@ -49,12 +52,20 @@ final class PanelSearch {
                 long start = System.nanoTime();
                 int limit = Math.min(index + 512, rows.size());
                 while (index < limit) {
-                    ChainsawLoggingEvent event = rows.get(index++).getLoggingEvent();
+                    LoggingEventWrapper row = rows.get(index++);
+                    ChainsawLoggingEvent event = row.getLoggingEvent();
                     if (find != null) {
-                        Map matches = new HashMap();
-                        highlights.put(event, find.rule.evaluate(event, matches) ? matches : null);
+                        if (find == activeFind) {
+                            highlights.put(event, row.isSearchMatch() ? row.getSearchMatches() : null);
+                        } else if (find.rule.evaluate(event, scratch)) {
+                            highlights.put(event, scratch);
+                            scratch = new HashMap();
+                        } else {
+                            highlights.put(event, null);
+                            scratch.clear();
+                        }
                     }
-                    if (refine != null) {
+                    if (visible != null) {
                         visible.put(event, refine.rule.evaluate(event, null) ? Map.of() : null);
                     }
                     if (System.nanoTime() - start >= 6000000L) {
@@ -66,7 +77,7 @@ final class PanelSearch {
                     return;
                 }
                 if (find != null) find.results = highlights;
-                if (refine != null) refine.results = visible;
+                if (visible != null) refine.results = visible;
                 try {
                     publish.run();
                 } finally {
