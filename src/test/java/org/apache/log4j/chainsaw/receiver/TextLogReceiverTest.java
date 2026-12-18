@@ -307,6 +307,22 @@ public class TextLogReceiverTest {
     }
 
     @Test
+    public void fileBurstsUseBoundedBatchesAcrossReadBuffers() throws Exception {
+        Path path = folder.newFile("burst.log").toPath();
+        Files.writeString(path, ("x".repeat(8191) + "\n").repeat(600) + "last\n");
+        TextLogReceiver source = new TextLogReceiver(path, true, status::add);
+        BlockingQueue<Integer> sizes = new LinkedBlockingQueue<>();
+        source.addChainsawEventBatchListener(events -> sizes.add(events.size()));
+        start(source);
+        for (int i = 0; i < 600; i++) {
+            assertEquals(8191, rows.poll(5, SECONDS).length());
+        }
+        assertEquals("last", rows.poll(5, SECONDS));
+        assertTrue("batches: " + sizes.size(), sizes.size() < 10);
+        assertTrue(sizes.stream().allMatch(size -> size <= 256));
+    }
+
+    @Test
     public void omittedJournalMessageStillProvidesAResumePoint() {
         TextLogParser parser = new TextLogParser("No logger");
         List<ChainsawLoggingEvent> events = new java.util.ArrayList<>();
