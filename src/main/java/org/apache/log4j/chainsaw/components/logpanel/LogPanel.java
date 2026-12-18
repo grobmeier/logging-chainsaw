@@ -125,7 +125,7 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
     private final JToolBar undockedToolbar;
     private JSortTable table = null;
     private TableColorizingRenderer renderer = null;
-    private EventContainer tableModel = null;
+    private ChainsawCyclicBufferTableModel tableModel = null;
     private final JEditorPane detail;
     private final JSplitPane lowerPanel;
     private final DetailPaneUpdater detailPaneUpdater;
@@ -159,7 +159,7 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
     private JScrollPane eventsPane;
     private int currentSearchMatchCount;
     private Rule clearTableExpressionRule;
-    private EventContainer searchModel;
+    private ChainsawCyclicBufferTableModel searchModel;
     private JSortTable searchTable = null;
     private TableColorizingRenderer searchRenderer;
     private ToggleToolTips mainToggleToolTips;
@@ -173,6 +173,7 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
     private ColorizedEventAndSearchMatchThumbnail colorizedEventAndSearchMatchThumbnail;
     private EventTimeDeltaMatchThumbnail eventTimeDeltaMatchThumbnail;
     private ChainsawReceiver receiver;
+    private final JLabel retentionWarning = new JLabel();
     private final JLabel sourceLabel = new JLabel();
     private ChainsawEventBatchListener batchListener;
     private Map<String, RuleColorizer> allColorizers;
@@ -1030,6 +1031,8 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
 
         sourceLabel.setVisible(false);
         sourceLabel.setBorder(BorderFactory.createEmptyBorder(4, 8, 4, 8));
+        retentionWarning.setVisible(false);
+        statusLabelPanel.add(retentionWarning, BorderLayout.SOUTH);
         statusLabelPanel.add(sourceLabel, BorderLayout.NORTH);
         statusLabelPanel.add(upperPanel, BorderLayout.CENTER);
         eventsAndStatusPanel.add(statusLabelPanel, BorderLayout.NORTH);
@@ -2606,6 +2609,7 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
      */
     private void clearModel() {
         previousLastIndex = -1;
+        retentionWarning.setVisible(false);
         tableModel.clearModel();
         searchModel.clearModel();
 
@@ -2880,7 +2884,7 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
                 return;
             }
             final int selectedRow = table.getSelectedRow();
-            final int startingRow = table.getRowCount();
+            int startingRow = table.getRowCount();
             final LoggingEventWrapper selectedEvent;
             if (selectedRow >= 0) {
                 selectedEvent = tableModel.getRow(selectedRow);
@@ -2888,39 +2892,30 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
                 selectedEvent = null;
             }
 
-            final int startingSearchRow = searchTable.getRowCount();
+            int startingSearchRow = searchTable.getRowCount();
 
-            boolean rowAdded = false;
-            boolean searchRowAdded = false;
-
-            int addedRowCount = 0;
-            int searchAddedRowCount = 0;
-
-            for (ChainsawLoggingEvent event1 : events) {
-                // create two separate loggingEventWrappers (main table and search table), as they have different info
-                // on display state
-                LoggingEventWrapper loggingEventWrapper1 = new LoggingEventWrapper(event1);
-                // if the clearTableExpressionRule is not null, evaluate & clear the table if it matches
-                if (clearTableExpressionRule != null && clearTableExpressionRule.evaluate(event1, null)) {
-                    logger.info("clear table expression matched - clearing table - matching event msg - "
-                            + event1.m_message);
+            List<LoggingEventWrapper> rows = new ArrayList<>(events.size());
+            for (ChainsawLoggingEvent event : events) {
+                if (clearTableExpressionRule != null && clearTableExpressionRule.evaluate(event, null)) {
                     clearEvents();
+                    rows.clear();
+                    startingRow = 0;
+                    startingSearchRow = 0;
                 }
-
-                updateOtherModels(event1);
-                boolean isCurrentRowAdded = tableModel.isAddRow(loggingEventWrapper1);
-                if (isCurrentRowAdded) {
-                    addedRowCount++;
-                }
-                rowAdded = rowAdded || isCurrentRowAdded;
-
-                // create a new loggingEventWrapper via copy constructor to ensure same IDs
-                LoggingEventWrapper loggingEventWrapper2 = new LoggingEventWrapper(loggingEventWrapper1);
-                boolean isSearchCurrentRowAdded = searchModel.isAddRow(loggingEventWrapper2);
-                if (isSearchCurrentRowAdded) {
-                    searchAddedRowCount++;
-                }
-                searchRowAdded = searchRowAdded || isSearchCurrentRowAdded;
+                var row = new LoggingEventWrapper(event);
+                if (!tableModel.isOversized(row)) updateOtherModels(event);
+                rows.add(row);
+            }
+            int addedRowCount = tableModel.addRows(rows);
+            // Copy after assigning IDs. Each view needs its own display state.
+            rows.replaceAll(LoggingEventWrapper::new);
+            int searchAddedRowCount = searchModel.addRows(rows);
+            boolean rowAdded = addedRowCount > 0;
+            boolean searchRowAdded = searchAddedRowCount > 0;
+            long skipped = tableModel.getOversizedCount();
+            if (skipped > 0) {
+                retentionWarning.setText("Events above the history byte limit skipped: " + skipped);
+                retentionWarning.setVisible(true);
             }
             // An unmatched arrival can still evict a visible row.
             rowAdded |= tableModel.getRowCount() != startingRow;
