@@ -141,7 +141,12 @@ public class TableColorizingRenderer extends DefaultTableCellRenderer {
         levelTextPane.setEditorKit(new OneLineEditorKit());
 
         multiLineTextPane.setEditable(false);
-        multiLineTextPane.setFont(levelTextPane.getFont());
+        Font tableFont = UIManager.getFont("Table.font");
+        if (tableFont != null) {
+            singleLineTextPane.setFont(tableFont);
+            multiLineTextPane.setFont(tableFont);
+            levelTextPane.setFont(tableFont.deriveFont(Font.BOLD));
+        }
 
         multiLineTextPane.setParagraphAttributes(insetAttributeSet, false);
         singleLineTextPane.setParagraphAttributes(insetAttributeSet, false);
@@ -275,7 +280,10 @@ public class TableColorizingRenderer extends DefaultTableCellRenderer {
                 break;*/
             case ChainsawColumns.INDEX_LOG4J_MARKER_COL_NAME:
             case ChainsawColumns.INDEX_MESSAGE_COL_NAME:
-                String thisString = value.toString().trim();
+                String body = colIndex == ChainsawColumns.INDEX_MESSAGE_COL_NAME
+                        ? loggingEventWrapper.getLoggingEvent().getMessageBody()
+                        : null;
+                String thisString = body == null ? value.toString().trim() : body;
                 JTextPane textPane = wrap ? multiLineTextPane : singleLineTextPane;
                 JComponent textPaneContainer = wrap ? multiLinePanel : generalPanel;
                 textPane.setText(preview(thisString, width, textPane.getFontMetrics(textPane.getFont()), wrap));
@@ -439,10 +447,14 @@ public class TableColorizingRenderer extends DefaultTableCellRenderer {
         /**
          * Colourize background based on row striping if the event still has default foreground and background color
          */
+        if (colIndex != ChainsawColumns.INDEX_LEVEL_COL_NAME && RuleColorizer.isSeverityBackground(background)) {
+            background = ChainsawConstants.COLOR_DEFAULT_BACKGROUND;
+            foreground = ChainsawConstants.COLOR_DEFAULT_FOREGROUND;
+        }
         if (background.equals(ChainsawConstants.COLOR_DEFAULT_BACKGROUND)
                 && foreground.equals(ChainsawConstants.COLOR_DEFAULT_FOREGROUND)) {
             boolean dark = FlatLaf.isLafDark();
-            if (dark && isSelected) {
+            if (isSelected) {
                 background = table.getSelectionBackground();
                 foreground = table.getSelectionForeground();
             } else if (row % 2 != 0) {
@@ -454,7 +466,7 @@ public class TableColorizingRenderer extends DefaultTableCellRenderer {
                         Color.class,
                         "alternatingColorForeground",
                         dark ? table.getForeground() : ChainsawConstants.COLOR_ODD_ROW_FOREGROUND);
-            } else if (dark) {
+            } else {
                 background = table.getBackground();
                 foreground = table.getForeground();
             }

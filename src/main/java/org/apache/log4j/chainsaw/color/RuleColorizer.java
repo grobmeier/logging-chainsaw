@@ -46,14 +46,24 @@ public class RuleColorizer implements Colorizer {
     private Rule findRule;
     private Rule loggerRule;
 
-    private static final Color WARN_DEFAULT_COLOR = new Color(255, 255, 153);
-    private static final Color FATAL_OR_ERROR_DEFAULT_COLOR = new Color(255, 153, 153);
+    private static final Color WARN_DEFAULT_COLOR = new Color(0xFFF0C9);
+    private static final Color FATAL_OR_ERROR_DEFAULT_COLOR = new Color(0xFFE0E3);
+    private static final Color DARK_WARN = new Color(0x594319);
+    private static final Color DARK_ERROR = new Color(0x682F39);
     private static final Color MARKER_DEFAULT_COLOR = new Color(153, 255, 153);
 
     private static final String DEFAULT_WARN_EXPRESSION = "level == WARN";
     private static final String DEFAULT_FATAL_ERROR_EXCEPTION_EXPRESSION =
             "level == FATAL || level == ERROR || exception exists";
     private static final String DEFAULT_MARKER_EXPRESSION = "prop.marker exists";
+
+    public static boolean isSeverityBackground(Color color) {
+        // Match only the built-in instances. A custom rule may use the same RGB value.
+        return color == WARN_DEFAULT_COLOR
+                || color == FATAL_OR_ERROR_DEFAULT_COLOR
+                || color == DARK_WARN
+                || color == DARK_ERROR;
+    }
 
     public static List<ColorRule> defaultRules() {
         List<ColorRule> rulesList = new ArrayList<>();
@@ -64,14 +74,11 @@ public class RuleColorizer implements Colorizer {
         rulesList.add(new ColorRule(
                 expression,
                 ExpressionRule.getRule(expression),
-                dark ? new Color(0x682F39) : FATAL_OR_ERROR_DEFAULT_COLOR,
+                dark ? DARK_ERROR : FATAL_OR_ERROR_DEFAULT_COLOR,
                 foreground));
         expression = DEFAULT_WARN_EXPRESSION;
         rulesList.add(new ColorRule(
-                expression,
-                ExpressionRule.getRule(expression),
-                dark ? new Color(0x594319) : WARN_DEFAULT_COLOR,
-                foreground));
+                expression, ExpressionRule.getRule(expression), dark ? DARK_WARN : WARN_DEFAULT_COLOR, foreground));
 
         expression = DEFAULT_MARKER_EXPRESSION;
         rulesList.add(new ColorRule(
