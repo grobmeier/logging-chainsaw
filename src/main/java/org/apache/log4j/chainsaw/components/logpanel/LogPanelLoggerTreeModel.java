@@ -35,7 +35,7 @@ public class LogPanelLoggerTreeModel extends DefaultTreeModel implements LoggerN
     private final Logger logger = LogManager.getLogger(LogPanelLoggerTreeModel.class);
 
     LogPanelLoggerTreeModel() {
-        super(new LogPanelTreeNode("Root Logger"));
+        super(new LogPanelTreeNode("All loggers"));
     }
 
     /* (non-Javadoc)

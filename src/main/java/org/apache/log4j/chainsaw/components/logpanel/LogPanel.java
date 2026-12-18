@@ -55,6 +55,7 @@ import org.apache.log4j.chainsaw.logevents.Level;
 import org.apache.log4j.chainsaw.prefs.Profileable;
 import org.apache.log4j.chainsaw.prefs.SettingsManager;
 import org.apache.log4j.chainsaw.receiver.ChainsawReceiver;
+import org.apache.log4j.chainsaw.receiver.TextLogReceiver;
 import org.apache.log4j.helpers.Constants;
 import org.apache.log4j.rule.ColorRule;
 import org.apache.log4j.rule.ExpressionRule;
@@ -167,6 +168,7 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
     private ColorizedEventAndSearchMatchThumbnail colorizedEventAndSearchMatchThumbnail;
     private EventTimeDeltaMatchThumbnail eventTimeDeltaMatchThumbnail;
     private ChainsawReceiver receiver;
+    private final JLabel sourceLabel = new JLabel();
     private ChainsawEventBatchListener batchListener;
     private Map<String, RuleColorizer> allColorizers;
 
@@ -866,10 +868,26 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
             TableColumn col = new TableColumn(e.getNewModelIndex());
             col.setHeaderValue(e.getKey());
 
+            boolean service = "SERVICE".equals(e.getKey());
+            if (service) {
+                col.setPreferredWidth(245);
+                col.setWidth(245);
+            }
             if (logPanelPreferenceModel.addColumn(col)) {
+                if (service) {
+                    logPanelPreferenceModel.setColumnVisible("SERVICE", true);
+                }
                 if (logPanelPreferenceModel.isColumnVisible(col)) {
                     table.addColumn(col);
                     searchTable.addColumn(col);
+                    if (service) {
+                        for (JTable target : new JTable[] {table, searchTable}) {
+                            int message = target.convertColumnIndexToView(ChainsawColumns.INDEX_MESSAGE_COL_NAME - 1);
+                            if (message >= 0) {
+                                target.moveColumn(target.getColumnCount() - 1, message);
+                            }
+                        }
+                    }
                     logPanelPreferenceModel.setColumnVisible(e.getKey().toString(), true);
                 }
             }
@@ -1011,6 +1029,9 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
         final JPanel statusLabelPanel = new JPanel();
         statusLabelPanel.setLayout(new BorderLayout());
 
+        sourceLabel.setVisible(false);
+        sourceLabel.setBorder(BorderFactory.createEmptyBorder(4, 8, 4, 8));
+        statusLabelPanel.add(sourceLabel, BorderLayout.NORTH);
         statusLabelPanel.add(upperPanel, BorderLayout.CENTER);
         eventsAndStatusPanel.add(statusLabelPanel, BorderLayout.NORTH);
 
@@ -2864,6 +2885,12 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
 
     public void setReceiver(ChainsawReceiver rx) {
         receiver = rx;
+        if (rx instanceof TextLogReceiver) {
+            String label = "Source · " + ((TextLogReceiver) rx).getSourceLabel();
+            sourceLabel.setText(label);
+            sourceLabel.setToolTipText(label);
+        }
+        sourceLabel.setVisible(rx instanceof TextLogReceiver);
         receiver.addPropertyChangeListener(((pce) -> {
             if (pce.getPropertyName().equals("name")) {
                 //                this.identifier = pce.getNewValue();

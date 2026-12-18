@@ -569,7 +569,9 @@ public class ChainsawCyclicBufferTableModel extends AbstractTableModel
                 */
 
             default:
-
+                if ("SERVICE".equals(columnNames.get(columnIndex))) {
+                    return Objects.requireNonNullElse(event.getProperty("SERVICE"), "");
+                }
                 //                if (columnIndex < columnNames.size()) {
                 //                    //case may not match..try case sensitive and fall back to case-insensitive
                 //                    String result = event.getProperty(columnNames.get(columnIndex).toString());
