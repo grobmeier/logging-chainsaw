@@ -422,26 +422,16 @@ public class TableColorizingRenderer extends DefaultTableCellRenderer {
         Color foreground;
         Rule loggerRule = colorizer.getLoggerRule();
         AbstractConfiguration configuration = settingsManager.getGlobalConfiguration();
-        // use logger colors in table instead of event colors if event passes logger rule
-        if (loggerRule != null && loggerRule.evaluate(loggingEventWrapper.getLoggingEvent(), null)) {
-            background =
-                    configuration.get(Color.class, "searchBackgroundColor", ChainsawConstants.FIND_LOGGER_BACKGROUND);
-            foreground =
-                    configuration.get(Color.class, "searchForegroundColor", ChainsawConstants.FIND_LOGGER_FOREGROUND);
+        boolean loggerMatch = loggerRule != null && loggerRule.evaluate(loggingEventWrapper.getLoggingEvent(), null);
+        if (loggerMatch
+                || (colorizeSearch
+                        && loggingEventWrapper.isSearchMatch()
+                        && !configuration.getBoolean("bypassSearchColors", false))) {
+            background = applicationPreferenceModel.getSearchBackgroundColor();
+            foreground = applicationPreferenceModel.getSearchForegroundColor();
         } else {
-            if (colorizeSearch && !configuration.getBoolean("bypassSearchColors", false)) {
-                background = loggingEventWrapper.isSearchMatch()
-                        ? configuration.get(
-                                Color.class, "searchBackgroundColor", ChainsawConstants.FIND_LOGGER_BACKGROUND)
-                        : loggingEventWrapper.getBackground();
-                foreground = loggingEventWrapper.isSearchMatch()
-                        ? configuration.get(
-                                Color.class, "searchForegroundColor", ChainsawConstants.FIND_LOGGER_FOREGROUND)
-                        : loggingEventWrapper.getForeground();
-            } else {
-                background = loggingEventWrapper.getBackground();
-                foreground = loggingEventWrapper.getForeground();
-            }
+            background = loggingEventWrapper.getBackground();
+            foreground = loggingEventWrapper.getForeground();
         }
 
         /**

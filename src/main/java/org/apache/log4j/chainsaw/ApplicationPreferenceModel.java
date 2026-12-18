@@ -22,6 +22,7 @@ import javax.swing.*;
 import org.apache.commons.configuration2.AbstractConfiguration;
 import org.apache.commons.configuration2.event.ConfigurationEvent;
 import org.apache.commons.configuration2.event.EventListener;
+import org.apache.log4j.chainsaw.color.RuleColorizer;
 
 /**
  * Encapsulates the Chainsaw Application wide properties
@@ -54,8 +55,6 @@ public class ApplicationPreferenceModel {
     private final int toolTipDisplayMillisDefault = 4000;
     private final int cyclicBufferSizeDefault = 50000;
     private final int responsivenessDefault = 3;
-    private final Color searchBackgroundColorDefault = ChainsawConstants.FIND_LOGGER_BACKGROUND;
-    private final Color searchForegroundColorDefault = ChainsawConstants.FIND_LOGGER_FOREGROUND;
     private final Color alternatingForegroundColorDefault = ChainsawConstants.COLOR_ODD_ROW_FOREGROUND;
     private final Color alternatingBackgroundColorDefault = ChainsawConstants.COLOR_ODD_ROW_BACKGROUND;
 
@@ -249,11 +248,11 @@ public class ApplicationPreferenceModel {
     }
 
     public Color getSearchBackgroundColor() {
-        return globalConfiguration.get(Color.class, SEARCH_BACKGROUND_COLOR, searchBackgroundColorDefault);
+        return globalConfiguration.get(Color.class, SEARCH_BACKGROUND_COLOR, RuleColorizer.searchBackground());
     }
 
     public Color getSearchForegroundColor() {
-        return globalConfiguration.get(Color.class, SEARCH_FOREGROUND_COLOR, searchForegroundColorDefault);
+        return globalConfiguration.get(Color.class, SEARCH_FOREGROUND_COLOR, RuleColorizer.searchForeground());
     }
 
     /**

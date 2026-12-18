@@ -57,6 +57,16 @@ public class RuleColorizer implements Colorizer {
             "level == FATAL || level == ERROR || exception exists";
     private static final String DEFAULT_MARKER_EXPRESSION = "prop.marker exists";
 
+    private static final Color DARK_SEARCH = new Color(0x23546B);
+
+    public static Color searchBackground() {
+        return FlatLaf.isLafDark() ? DARK_SEARCH : ChainsawConstants.FIND_LOGGER_BACKGROUND;
+    }
+
+    public static Color searchForeground() {
+        return FlatLaf.isLafDark() ? Color.WHITE : ChainsawConstants.FIND_LOGGER_FOREGROUND;
+    }
+
     public static boolean isSeverityBackground(Color color) {
         // Match only the built-in instances. A custom rule may use the same RGB value.
         return color == WARN_DEFAULT_COLOR
@@ -179,9 +189,8 @@ public class RuleColorizer implements Colorizer {
 
         vec.add(Color.white);
         vec.add(Color.black);
-        // add default alternating color & search backgrounds (both foreground are black)
         vec.add(ChainsawConstants.COLOR_ODD_ROW_BACKGROUND);
-        vec.add(ChainsawConstants.FIND_LOGGER_BACKGROUND);
+        vec.add(searchBackground());
 
         vec.add(new Color(255, 255, 225));
         vec.add(new Color(255, 225, 255));

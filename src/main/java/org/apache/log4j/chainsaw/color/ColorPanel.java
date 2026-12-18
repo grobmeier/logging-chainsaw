@@ -121,9 +121,9 @@ public class ColorPanel extends JPanel {
         Vector<Vector<Color>> searchDataVector = new Vector<>();
         searchDataVectorEntry = new Vector<>();
         searchDataVectorEntry.add(
-                configuration.get(Color.class, "searchBackgroundColor", ChainsawConstants.FIND_LOGGER_BACKGROUND));
+                configuration.get(Color.class, "searchBackgroundColor", RuleColorizer.searchBackground()));
         searchDataVectorEntry.add(
-                configuration.get(Color.class, "searchForegroundColor", ChainsawConstants.FIND_LOGGER_FOREGROUND));
+                configuration.get(Color.class, "searchForegroundColor", RuleColorizer.searchForeground()));
         searchDataVector.add(searchDataVectorEntry);
         searchTableModel.setDataVector(searchDataVector, searchColumns);
 
@@ -274,9 +274,9 @@ public class ColorPanel extends JPanel {
         AbstractConfiguration configuration = settingsManager.getGlobalConfiguration();
         // update search and alternating colors, since they may have changed from another color panel
         searchDataVectorEntry.set(
-                0, configuration.get(Color.class, "searchBackgroundColor", ChainsawConstants.FIND_LOGGER_BACKGROUND));
+                0, configuration.get(Color.class, "searchBackgroundColor", RuleColorizer.searchBackground()));
         searchDataVectorEntry.set(
-                1, configuration.get(Color.class, "searchForegroundColor", ChainsawConstants.FIND_LOGGER_FOREGROUND));
+                1, configuration.get(Color.class, "searchForegroundColor", RuleColorizer.searchForeground()));
         alternatingColorDataVectorEntry.set(
                 0,
                 configuration.get(
