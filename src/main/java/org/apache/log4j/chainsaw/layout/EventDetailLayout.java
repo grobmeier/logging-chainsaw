@@ -22,8 +22,7 @@ import java.util.HashMap;
 import java.util.Map;
 import org.apache.log4j.chainsaw.ChainsawConstants;
 import org.apache.log4j.chainsaw.logevents.ChainsawLoggingEvent;
-import org.apache.log4j.chainsaw.logevents.ChainsawLoggingEventBuilder;
-import org.apache.log4j.chainsaw.logevents.LocationInfo;
+import org.apache.log4j.chainsaw.logevents.JavaStackTrace;
 import org.apache.logging.log4j.core.lookup.StrSubstitutor;
 
 /**
@@ -165,46 +164,6 @@ public class EventDetailLayout {
         return buf.toString();
     }
 
-    /**
-     * Takes a source event and copies it into a new LoggingEvent object
-     * and ensuring all the internal elements of the event are HTML safe
-     *
-     * @param event
-     * @return new LoggingEvent
-     */
-    private static ChainsawLoggingEvent copyForHTML(final ChainsawLoggingEvent event) {
-        ChainsawLoggingEventBuilder build = new ChainsawLoggingEventBuilder();
-        build.copyFromEvent(event);
-
-        build.setMessage(escape(event.m_message));
-        LocationInfo li = event.m_locationInfo;
-        if (li != null) {
-            li = new LocationInfo(escape(li.fileName), escape(li.className), escape(li.methodName), li.lineNumber);
-            build.setLocationInfo(li);
-        }
-
-        return build.create();
-    }
-
-    /**
-     * @param event
-     * @return
-     */
-    //    private static Hashtable<String, String> formatProperties(LoggingEvent event) {
-    //        Set keySet = event.getPropertyKeySet();
-    //        Hashtable<String, String> hashTable = new Hashtable<>();
-    //
-    //        for (Object key : keySet) {
-    //            Object value = event.getProperty(key.toString());
-    //            hashTable.put(escape(key.toString()), escape(value.toString()));
-    //        }
-    //
-    //        return hashTable;
-    //    }
-
-    /* (non-Javadoc)
-     * @see org.apache.log4j.Layout#ignoresThrowable()
-     */
     public boolean ignoresThrowable() {
         return false;
     }
@@ -218,23 +177,29 @@ public class EventDetailLayout {
      * @see org.apache.log4j.Layout#format(java.io.Writer, org.apache.log4j.spi.LoggingEvent)
      */
     public String format(final ChainsawLoggingEvent event) {
-        ChainsawLoggingEvent newEvent = copyForHTML(event);
+        return format(event, JavaStackTrace.parse(event));
+    }
 
+    public String format(ChainsawLoggingEvent event, JavaStackTrace parts) {
         Map<String, String> valuesMap = new HashMap<>();
         valuesMap.put("level", event.m_level.toString());
         valuesMap.put("logger", event.m_logger);
         valuesMap.put("time", event.m_timestamp.atZone(ZoneId.systemDefault()).format(m_dateFormat));
         valuesMap.put("millisdelta", event.getProperty(ChainsawConstants.MILLIS_DELTA_COL_NAME_LOWERCASE));
         valuesMap.put("thread", event.m_threadName);
-        valuesMap.put("message", event.m_message);
+        if (m_conversionPattern.contains("${message}")) {
+            valuesMap.put("message", event.m_message);
+        }
         valuesMap.put("marker", "");
-        valuesMap.put("throwable", "");
-        StrSubstitutor sub = new StrSubstitutor(valuesMap);
-        String resolvedString = sub.replace(m_conversionPattern);
-
-        return resolvedString;
-        //        synchronized (patternLayout) {
-        //            return patternLayout.format(newEvent);
-        //        }
+        if (m_conversionPattern.contains("${throwable}")) {
+            valuesMap.put("throwable", parts.trace);
+        }
+        valuesMap.replaceAll((key, value) -> escape(value));
+        String service = event.getProperty("SERVICE");
+        valuesMap.put("service", service == null ? "" : escape(service) + " &nbsp;·&nbsp; ");
+        valuesMap.put("headline", escape(parts.message).replace("\n", "<br>"));
+        valuesMap.put(
+                "cause", parts.cause.isEmpty() ? "" : "<div><b>Cause</b> &nbsp;" + escape(parts.cause) + "</div>");
+        return new StrSubstitutor(valuesMap).replace(m_conversionPattern);
     }
 }

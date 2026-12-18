@@ -26,6 +26,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.apache.log4j.chainsaw.logevents.ChainsawLoggingEvent;
 import org.apache.log4j.chainsaw.logevents.ChainsawLoggingEventBuilder;
+import org.apache.log4j.chainsaw.logevents.JavaStackTrace;
 import org.apache.log4j.chainsaw.logevents.Level;
 
 /** Recognises each header independently, since one stream can contain several layouts. */
@@ -43,7 +44,6 @@ final class TextLogParser {
             Pattern.compile(LEVEL + "\\s++" + THREAD_LOGGER),
             Pattern.compile(BOOT_PREFIX + THREAD_LOGGER),
             Pattern.compile(BOOT_PREFIX + "\\[[^\\]]*+\\]\\s++" + THREAD_LOGGER));
-    private static final Pattern CLASS_NAME = Pattern.compile("[\\w.$]++");
 
     private static final Genson JSON = new Genson();
     private final String source;
@@ -82,7 +82,7 @@ final class TextLogParser {
         }
 
         Header header = header(line);
-        boolean throwable = isThrowable(line);
+        boolean throwable = JavaStackTrace.isThrowable(line);
         if (header == null
                 && pending != null
                 && message.length() + line.length() < 1024 * 1024
@@ -187,16 +187,6 @@ final class TextLogParser {
             pending = null;
             message.setLength(0);
         }
-    }
-
-    private static boolean isThrowable(String line) {
-        if (line.startsWith("Exception in thread \"")) {
-            return true;
-        }
-        int colon = line.indexOf(':');
-        String type = colon < 0 ? line : line.substring(0, colon);
-        return (type.endsWith("Exception") || type.endsWith("Error") || type.endsWith("Throwable"))
-                && CLASS_NAME.matcher(type).matches();
     }
 
     private Header header(String line) {
