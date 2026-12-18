@@ -29,6 +29,7 @@ public class ChainsawLoggingEventBuilder {
     Instant m_timestamp;
     Level m_level;
     String m_message;
+    int messageBodyOffset;
     String m_threadName;
     String m_logger;
     LocationInfo m_locationInfo;
@@ -46,6 +47,7 @@ public class ChainsawLoggingEventBuilder {
         m_timestamp = evt.m_timestamp;
         m_level = evt.m_level;
         m_message = evt.m_message;
+        messageBodyOffset = evt.messageBodyOffset;
         m_threadName = evt.m_threadName;
         m_logger = evt.m_logger;
         m_locationInfo = evt.m_locationInfo;
@@ -60,6 +62,7 @@ public class ChainsawLoggingEventBuilder {
         m_timestamp = null;
         m_level = null;
         m_message = null;
+        messageBodyOffset = 0;
         m_logger = null;
         m_locationInfo = null;
         m_ndc = null;
@@ -82,7 +85,15 @@ public class ChainsawLoggingEventBuilder {
     }
 
     public ChainsawLoggingEventBuilder setMessage(String inMessage) {
+        return setMessage(inMessage, 0);
+    }
+
+    public ChainsawLoggingEventBuilder setMessage(String inMessage, int bodyOffset) {
+        if (bodyOffset < 0 || bodyOffset > (inMessage == null ? 0 : inMessage.length())) {
+            throw new IllegalArgumentException("Invalid message body offset");
+        }
         m_message = inMessage;
+        messageBodyOffset = bodyOffset;
         return this;
     }
 

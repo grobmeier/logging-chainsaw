@@ -32,7 +32,7 @@ import org.apache.log4j.chainsaw.logevents.Level;
 final class TextLogParser {
     private static final String LEVEL = "(TRACE|DEBUG|INFO|WARN|ERROR|FATAL)";
     private static final String THREAD = "\\[([^\\]]++)\\]";
-    private static final String LOGGER = "([\\w.$-]++)\\s++[-:]";
+    private static final String LOGGER = "([\\w.$-]++)\\s++[-:] ?";
     private static final Pattern SIMPLE = Pattern.compile(LEVEL + "\\s++" + LOGGER);
     private static final Pattern TIME = Pattern.compile(
             "((?:\\d{4}-\\d\\d-\\d\\d[T ])?\\d\\d:\\d\\d:\\d\\d(?:[.,]\\d{1,9})?(?:Z|[+-]\\d\\d:\\d\\d)?)\\s++");
@@ -49,7 +49,17 @@ final class TextLogParser {
     private final String source;
     String journalCursor;
     private final StringBuilder message = new StringBuilder();
-    private ChainsawLoggingEventBuilder pending;
+    private Header pending;
+
+    private static final class Header {
+        final ChainsawLoggingEventBuilder builder;
+        final int bodyOffset;
+
+        Header(ChainsawLoggingEventBuilder builder, int bodyOffset) {
+            this.builder = builder;
+            this.bodyOffset = bodyOffset;
+        }
+    }
 
     TextLogParser(String source) {
         this.source = source;
@@ -70,7 +80,8 @@ final class TextLogParser {
                 return;
             }
         }
-        ChainsawLoggingEventBuilder header = header(line);
+
+        Header header = header(line);
         boolean throwable = isThrowable(line);
         if (header == null
                 && pending != null
@@ -85,14 +96,15 @@ final class TextLogParser {
         }
         finish(output);
         if (header == null) {
-            header = new ChainsawLoggingEventBuilder()
+            var plain = new ChainsawLoggingEventBuilder()
                     .setTimestamp(Instant.now())
                     .setLogger(source)
                     .setLevel(throwable ? Level.ERROR : Level.INFO);
             if (!throwable) {
-                output.add(header.setMessage(line).create());
+                output.add(plain.setMessage(line).create());
                 return;
             }
+            header = new Header(plain, 0);
         }
         pending = header;
         message.append(line);
@@ -169,7 +181,9 @@ final class TextLogParser {
 
     void finish(List<ChainsawLoggingEvent> output) {
         if (pending != null) {
-            output.add(pending.setMessage(message.toString()).create());
+            output.add(pending.builder
+                    .setMessage(message.toString(), pending.bodyOffset)
+                    .create());
             pending = null;
             message.setLength(0);
         }
@@ -185,13 +199,15 @@ final class TextLogParser {
                 && CLASS_NAME.matcher(type).matches();
     }
 
-    private ChainsawLoggingEventBuilder header(String line) {
+    private Header header(String line) {
         Matcher simple = SIMPLE.matcher(line);
         if (simple.lookingAt()) {
-            return new ChainsawLoggingEventBuilder()
-                    .setTimestamp(Instant.now())
-                    .setLevelFromString(simple.group(1))
-                    .setLogger(simple.group(2));
+            return new Header(
+                    new ChainsawLoggingEventBuilder()
+                            .setTimestamp(Instant.now())
+                            .setLevelFromString(simple.group(1))
+                            .setLogger(simple.group(2)),
+                    simple.end());
         }
         Matcher time = TIME.matcher(line);
         if (!time.lookingAt()) {
@@ -213,11 +229,13 @@ final class TextLogParser {
             }
         }
         try {
-            return new ChainsawLoggingEventBuilder()
-                    .setTimestamp(timestamp(time.group(1)))
-                    .setLevelFromString(fields.group(threadFirst ? 2 : 1))
-                    .setThreadName(fields.group(threadFirst ? 1 : 2).trim())
-                    .setLogger(fields.group(3));
+            return new Header(
+                    new ChainsawLoggingEventBuilder()
+                            .setTimestamp(timestamp(time.group(1)))
+                            .setLevelFromString(fields.group(threadFirst ? 2 : 1))
+                            .setThreadName(fields.group(threadFirst ? 1 : 2).trim())
+                            .setLogger(fields.group(3)),
+                    fields.end());
         } catch (DateTimeParseException invalidTime) {
             return null;
         }
