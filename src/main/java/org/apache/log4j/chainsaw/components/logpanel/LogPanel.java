@@ -35,7 +35,6 @@ import javax.swing.event.*;
 import javax.swing.table.TableCellEditor;
 import javax.swing.table.TableColumn;
 import javax.swing.table.TableColumnModel;
-import javax.swing.text.Document;
 import org.apache.log4j.chainsaw.*;
 import org.apache.log4j.chainsaw.color.ColorPanel;
 import org.apache.log4j.chainsaw.color.RuleColorizer;
@@ -127,6 +126,7 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
     private TableColorizingRenderer renderer = null;
     private ChainsawCyclicBufferTableModel tableModel = null;
     private final JEditorPane detail;
+    private final DetailView detailView;
     private final LogSplitPane lowerPanel;
     private final DetailPaneUpdater detailPaneUpdater;
     private final JPanel detailPanel = new JPanel(new BorderLayout());
@@ -951,7 +951,11 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
          * Detail pane definition
          */
         detail = new JEditorPane(ChainsawConstants.DETAIL_CONTENT_TYPE, "");
-        detail.setEditable(false);
+        detailToolbar = new JToolBar(SwingConstants.HORIZONTAL);
+        detailToolbar.setFloatable(false);
+        detailView = new DetailView(detail, detailToolbar, detailLayout, text -> Toolkit.getDefaultToolkit()
+                .getSystemClipboard()
+                .setContents(new StringSelection(text), null));
 
         detailPaneUpdater = new DetailPaneUpdater();
 
@@ -1040,9 +1044,6 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
         /*
          * Detail panel layout editor
          */
-        detailToolbar = new JToolBar(SwingConstants.HORIZONTAL);
-        detailToolbar.setFloatable(false);
-
         final LayoutEditorPane layoutEditorPane = new LayoutEditorPane();
         final JDialog layoutEditorDialog = new JDialog((JFrame) null, "Pattern Editor");
         layoutEditorDialog.getContentPane().add(layoutEditorPane);
@@ -2374,6 +2375,7 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
     private void showDetailPane() {
         lowerPanel.setDividerSize(dividerSize);
         detailPanel.setVisible(true);
+        detailPaneUpdater.setAndUpdateSelectedRow(table.getSelectedRow());
         detailPanel.repaint();
         lowerPanel.repaint();
     }
@@ -3165,43 +3167,14 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
                 return;
             }
 
-            LoggingEventWrapper loggingEventWrapper = null;
-            if (force || (selectedRow != -1 && (lastRow != selectedRow))) {
-                loggingEventWrapper = tableModel.getRow(selectedRow);
-
-                if (loggingEventWrapper != null) {
-                    final StringBuilder buf = new StringBuilder();
-                    buf.append(detailLayout.format(loggingEventWrapper.getLoggingEvent()));
-                    if (buf.length() > 0) {
-                        try {
-                            final Document doc = detail.getEditorKit().createDefaultDocument();
-                            detail.getEditorKit().read(new StringReader(buf.toString()), doc, 0);
-
-                            SwingHelper.invokeOnEDT(() -> {
-                                detail.setDocument(doc);
-                                JTextComponentFormatter.applySystemFontAndSize(detail);
-                                detail.setCaretPosition(0);
-                                lastRow = selectedRow;
-                            });
-                        } catch (Exception e) {
-                        }
-                    }
+            SwingHelper.invokeOnEDT(() -> {
+                if (!force && lastRow == selectedRow) {
+                    return;
                 }
-            }
-
-            if (loggingEventWrapper == null && (lastRow != selectedRow)) {
-                try {
-                    final Document doc = detail.getEditorKit().createDefaultDocument();
-                    detail.getEditorKit().read(new StringReader("<html>Nothing selected</html>"), doc, 0);
-                    SwingHelper.invokeOnEDT(() -> {
-                        detail.setDocument(doc);
-                        JTextComponentFormatter.applySystemFontAndSize(detail);
-                        detail.setCaretPosition(0);
-                        lastRow = selectedRow;
-                    });
-                } catch (Exception e) {
-                }
-            }
+                var row = selectedRow < 0 ? null : tableModel.getRow(selectedRow);
+                detailView.showEvent(row == null ? null : row.getLoggingEvent());
+                lastRow = selectedRow;
+            });
         }
 
         /**

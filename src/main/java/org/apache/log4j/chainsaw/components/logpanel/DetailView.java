@@ -1,0 +1,84 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to you under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package org.apache.log4j.chainsaw.components.logpanel;
+
+import java.awt.Font;
+import java.util.function.Consumer;
+import javax.swing.*;
+import org.apache.log4j.chainsaw.JTextComponentFormatter;
+import org.apache.log4j.chainsaw.layout.EventDetailLayout;
+import org.apache.log4j.chainsaw.logevents.ChainsawLoggingEvent;
+import org.apache.log4j.chainsaw.logevents.JavaStackTrace;
+
+final class DetailView {
+    private final JEditorPane pane;
+    private final EventDetailLayout layout;
+    private final JToggleButton summary = new JToggleButton("Summary");
+    private final JToggleButton stack = new JToggleButton("Stack trace");
+    private final JToggleButton original = new JToggleButton("Original");
+    private final JButton copy = new JButton("Copy trace");
+    private ChainsawLoggingEvent event;
+    private JavaStackTrace parts;
+
+    DetailView(JEditorPane pane, JToolBar toolbar, EventDetailLayout layout, Consumer<String> clipboard) {
+        this.pane = pane;
+        this.layout = layout;
+        pane.setEditable(false);
+        var group = new ButtonGroup();
+        for (var button : new JToggleButton[] {summary, stack, original}) {
+            group.add(button);
+            toolbar.add(button);
+            button.addActionListener(e -> render());
+        }
+        toolbar.addSeparator();
+        toolbar.add(copy);
+        copy.addActionListener(e -> clipboard.accept(parts.trace));
+        showEvent(null);
+    }
+
+    void showEvent(ChainsawLoggingEvent selected) {
+        // A live table refresh must not reset the caret while someone reads or copies a trace.
+        if (event == selected && selected != null && !summary.isSelected()) {
+            return;
+        }
+        if (event != selected || selected == null) {
+            summary.setSelected(true);
+        }
+        event = selected;
+        parts = event == null ? null : JavaStackTrace.parse(event);
+        original.setEnabled(event != null);
+        stack.setEnabled(parts != null && !parts.trace.isEmpty());
+        copy.setEnabled(stack.isEnabled());
+        render();
+    }
+
+    private void render() {
+        if (summary.isSelected()) {
+            pane.setContentType("text/html");
+            pane.setDocument(pane.getEditorKit().createDefaultDocument());
+            pane.setText(
+                    event == null ? "<html>Select an event to see its details.</html>" : layout.format(event, parts));
+            JTextComponentFormatter.applySystemFontAndSize(pane);
+        } else {
+            pane.setContentType("text/plain");
+            pane.setFont(new Font(
+                    Font.MONOSPACED, Font.PLAIN, UIManager.getFont("Label.font").getSize()));
+            pane.setText(stack.isSelected() ? parts.trace : event.m_message);
+        }
+        pane.setCaretPosition(0);
+    }
+}
