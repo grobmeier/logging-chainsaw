@@ -16,11 +16,14 @@
  */
 package org.apache.log4j.chainsaw.components.elements.sorttable;
 
+import com.formdev.flatlaf.FlatLaf;
 import java.awt.event.InputEvent;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseListener;
 import javax.swing.JTable;
 import javax.swing.JViewport;
+import javax.swing.UIManager;
+import javax.swing.plaf.ColorUIResource;
 import javax.swing.table.JTableHeader;
 import javax.swing.table.TableColumn;
 import javax.swing.table.TableColumnModel;
@@ -41,6 +44,16 @@ public class JSortTable extends JTable implements MouseListener {
     protected boolean sortedColumnAscending = true;
     private String sortedColumn;
     private int lastSelectedColumn = -1;
+
+    @Override
+    public void updateUI() {
+        super.updateUI();
+        if (UIManager.getLookAndFeel() instanceof FlatLaf) {
+            boolean dark = FlatLaf.isLafDark();
+            setSelectionBackground(new ColorUIResource(dark ? 0x86C3FF : 0x1958A6));
+            setSelectionForeground(new ColorUIResource(dark ? 0x10243B : 0xFFFFFF));
+        }
+    }
 
     public JSortTable(SortTableModel model) {
         super(model);
