@@ -467,14 +467,13 @@ public class LogUI extends JFrame {
             Rule rule = ExpressionRule.getRule(ident);
 
             for (LogPanel identifierPanel : identifierPanels) {
-                for (LoggingEventWrapper e : identifierPanel.getMatchingEvents(rule)) {
+                for (LoggingEventWrapper e : identifierPanel.snapshotEvents()) {
                     list.add(e.getLoggingEvent());
                 }
             }
 
             LogPanel tab = logUIPanelBuilder.buildLogPanel(true, ident, null);
-            tab.receiveChainsawEventBatch(list);
-            logUIPanelBuilder.expressionTabs.add(rule, tab);
+            logUIPanelBuilder.expressionTabs.add(rule, tab, list);
             EventQueue.invokeLater(() -> tabbedPane.setSelectedComponent(tab));
         } catch (IllegalArgumentException iae) {
             statusBar.setMessage("Unable to add tab using expression: " + ident + ", reason: " + iae.getMessage());

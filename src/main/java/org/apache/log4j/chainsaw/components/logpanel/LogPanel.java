@@ -257,7 +257,6 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
         externalPanel.add(undockedToolbar, BorderLayout.NORTH);
         undockedFrame.getContentPane().add(externalPanel);
         undockedFrame.setSize(new Dimension(1024, 768));
-        undockedFrame.pack();
 
         logPanelPreferenceModel.addEventListener(evt -> {
             if (evt.getPropertyName().equals(LogPanelPreferenceModel.SCROLL_TO_BOTTOM)) {
@@ -828,12 +827,6 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
         searchRenderer.setToolTipsVisible(logPanelPreferenceModel.isToolTipsVisible());
 
         searchTable.setDefaultRenderer(Object.class, searchRenderer);
-
-        /*
-         * Throwable popup
-         */
-        table.addMouseListener(new ThrowableDisplayMouseAdapter(table, tableModel));
-        searchTable.addMouseListener(new ThrowableDisplayMouseAdapter(searchTable, searchModel));
 
         // select a row in the main table when a row in the search table is selected
         searchTable.addMouseListener(new MouseAdapter() {
@@ -2141,6 +2134,10 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
         return tableModel.getFilteredEvents();
     }
 
+    public List<LoggingEventWrapper> snapshotEvents() {
+        return tableModel.getAllEvents();
+    }
+
     public List<LoggingEventWrapper> getMatchingEvents(Rule rule) {
         return tableModel.getMatchingEvents(rule);
     }
@@ -3327,57 +3324,6 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
          */
         public void propertyChange(PropertyChangeEvent arg0) {
             SwingUtilities.invokeLater(() -> updateDetailPane(true));
-        }
-    }
-
-    private class ThrowableDisplayMouseAdapter extends MouseAdapter {
-        private JTable throwableTable;
-        private EventContainer throwableEventContainer;
-        final JDialog detailDialog;
-        final JEditorPane detailArea;
-
-        public ThrowableDisplayMouseAdapter(JTable throwableTable, EventContainer throwableEventContainer) {
-            this.throwableTable = throwableTable;
-            this.throwableEventContainer = throwableEventContainer;
-
-            detailDialog = new JDialog((JFrame) null, true);
-            Container container = detailDialog.getContentPane();
-            detailArea = new JEditorPane();
-            JTextComponentFormatter.applySystemFontAndSize(detailArea);
-            detailArea.setEditable(false);
-            Dimension screenDimension = Toolkit.getDefaultToolkit().getScreenSize();
-            detailArea.setPreferredSize(new Dimension(screenDimension.width / 2, screenDimension.height / 2));
-            container.setLayout(new BoxLayout(container, BoxLayout.Y_AXIS));
-            container.add(new JScrollPane(detailArea));
-
-            detailDialog.pack();
-        }
-
-        public void mouseClicked(MouseEvent e) {
-            /*
-                        TableColumn column = throwableTable.getColumnModel().getColumn(throwableTable.columnAtPoint(e.getPoint()));
-                        if (!column.getHeaderValue().toString().toUpperCase().equals(ChainsawColumns.getColumnName(ChainsawColumns.INDEX_THROWABLE_COL_NAME))) {
-                            return;
-                        }
-
-                        LoggingEventWrapper loggingEventWrapper = throwableEventContainer.getRow(throwableTable.getSelectedRow());
-            */
-
-            // throwable string representation may be a length-one empty array
-            //            String[] ti = loggingEventWrapper.getLoggingEvent().getThrowableStrRep();
-            //            if (ti != null && ti.length > 0 && (!(ti.length == 1 && ti[0].isEmpty()))) {
-            //                detailDialog.setTitle(throwableTable.getColumnName(throwableTable.getSelectedColumn()) + "
-            // detail...");
-            //                StringBuilder buf = new StringBuilder();
-            //                buf.append(loggingEventWrapper.getLoggingEvent().getMessage());
-            //                buf.append("\n");
-            //                for (String aTi : ti) {
-            //                    buf.append(aTi).append("\n    ");
-            //                }
-            //
-            //                detailArea.setText(buf.toString());
-            //                SwingHelper.invokeOnEDT(() -> centerAndSetVisible(detailDialog));
-            //            }
         }
     }
 
