@@ -104,6 +104,104 @@ public class RetentionTest {
         assertSame(first.getSearchMatches(), second.getSearchMatches());
     }
 
+    @Test
+    public void bytePressureEvictsMultipleRowsBeforeTheRowLimit() {
+        var model = new ChainsawCyclicBufferTableModel(100, new RuleColorizer(), "test", 4096L);
+        for (int i = 0; i < 4; i++) model.isAddRow(row("x".repeat(250), Level.INFO));
+        assertEquals(4, model.size());
+        var large = row("界".repeat(1700), Level.INFO);
+        assertTrue(model.isAddRow(large));
+        assertEquals(1, model.size());
+        assertSame(large, model.getRow(0));
+        model.clearModel();
+        for (int i = 0; i < 4; i++) model.isAddRow(row("x".repeat(250), Level.INFO));
+        assertEquals(4, model.size());
+    }
+
+    @Test
+    public void oversizedPropertiesDoNotDisplaceHistoryInEitherView() {
+        var main = new ChainsawCyclicBufferTableModel(10, new RuleColorizer(), "main", 1024);
+        var search = new ChainsawCyclicBufferTableModel(10, new RuleColorizer(), "search", 1024);
+        var keep = row("keep", Level.INFO);
+        main.isAddRow(keep);
+        search.isAddRow(new LoggingEventWrapper(keep));
+        var oversized = row("small", Level.INFO);
+        oversized.setProperty("trace", "x".repeat(1024));
+        assertFalse(main.isAddRow(oversized));
+        assertFalse(search.isAddRow(new LoggingEventWrapper(oversized)));
+        assertSame(keep, main.getRow(0));
+        assertEquals(1, search.size());
+        assertEquals(1, main.getOversizedCount());
+        main.clearModel();
+        assertEquals(0, main.getOversizedCount());
+    }
+
+    @Test
+    public void sortedBatchesKeepOnlyLiveMatchesIncludingEqualKeys() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            var model = new ChainsawCyclicBufferTableModel(5, new RuleColorizer(), "test");
+            var rules = new RuleMediator(false);
+            rules.setFilterRule(ExpressionRule.getRule("LEVEL >= WARN"));
+            model.setRuleMediator(rules);
+            model.sortColumn(ChainsawColumns.INDEX_MESSAGE_COL_NAME - 1, false);
+            for (int i = 0; i < 30; i++) {
+                var a = row("a", Level.WARN);
+                var b = row("a", Level.WARN);
+                var z = row("z", Level.WARN);
+                model.addRows(Arrays.asList(
+                        row("old", Level.WARN), a, row("hidden", Level.INFO), z, b, row("hidden", Level.INFO)));
+                model.sort();
+                assertEquals(5, model.size());
+                assertEquals(3, model.getRowCount());
+                assertSame(z, model.getRow(0));
+                assertSame(a, model.getRow(1));
+                assertSame(b, model.getRow(2));
+            }
+        });
+    }
+
+    @Test
+    public void equalLevelsAndMissingPropertiesCompareAsTies() {
+        var first = row("first", Level.INFO);
+        var second = row("second", Level.INFO);
+        for (boolean ascending : new boolean[] {true, false}) {
+            assertEquals(
+                    0,
+                    new ColumnComparator("LEVEL", ChainsawColumns.INDEX_LEVEL_COL_NAME - 1, ascending)
+                            .compare(first, second));
+            var property = new ColumnComparator("service", 100, ascending);
+            assertEquals(0, property.compare(first, second));
+            first.setProperty("service", "audit");
+            assertEquals(ascending ? 1 : -1, property.compare(first, second));
+            first.removeProperty("service");
+        }
+    }
+
+    @Test
+    public void oversizedEventsSkipSearchAndHighlightWork() {
+        var model = new ChainsawCyclicBufferTableModel(5, new RuleColorizer(), "test", 1024);
+        model.updateEventsWithFindRule(ExpressionRule.getRule("LEVEL >= WARN"));
+        var oversized = row("x".repeat(1024), Level.WARN);
+        assertFalse(model.isAddRow(oversized));
+        assertFalse(oversized.isSearchMatch());
+        assertTrue(oversized.getSearchMatches().isEmpty());
+    }
+
+    @Test
+    public void refiningKeepsTheActiveSort() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            var model = new ChainsawCyclicBufferTableModel(5, new RuleColorizer(), "test");
+            var rules = new RuleMediator(false);
+            model.setRuleMediator(rules);
+            var first = row("a", Level.WARN);
+            model.addRows(Arrays.asList(row("z", Level.WARN), first, row("hidden", Level.INFO)));
+            model.sortColumn(ChainsawColumns.INDEX_MESSAGE_COL_NAME - 1, true);
+            rules.setFilterRule(ExpressionRule.getRule("LEVEL >= WARN"));
+            assertEquals(2, model.getRowCount());
+            assertSame(first, model.getRow(0));
+        });
+    }
+
     private static LoggingEventWrapper row(String message, Level level) {
         return new LoggingEventWrapper(new ChainsawLoggingEventBuilder()
                 .setTimestamp(Instant.now())
