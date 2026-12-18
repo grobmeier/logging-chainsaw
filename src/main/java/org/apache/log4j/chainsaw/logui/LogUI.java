@@ -209,8 +209,10 @@ public class LogUI extends JFrame {
         if (identity != null && (!identity.isFile() || !identity.canRead())) {
             throw new IllegalArgumentException("Select a readable SSH identity file.");
         }
-        TextLogReceiver receiver =
-                TextLogReceiver.ssh(host, command, identity == null ? null : identity.toPath(), this::streamStatus);
+        java.nio.file.Path key = identity == null ? null : identity.toPath();
+        TextLogReceiver receiver = bookmark == null
+                ? TextLogReceiver.ssh(host, command, key, this::streamStatus)
+                : TextLogReceiver.journal(host, command, key, this::streamStatus);
         if (bookmark != null) {
             receiver.setName(bookmark + " · " + receiver.getName());
         }
@@ -261,6 +263,18 @@ public class LogUI extends JFrame {
     public boolean isReading() {
         TextLogReceiver stream = currentStream();
         return stream != null && stream.isRunning();
+    }
+
+    public boolean canReconnect() {
+        TextLogReceiver stream = currentStream();
+        return stream != null && stream.isJournal();
+    }
+
+    public void reconnectJournal() {
+        TextLogReceiver stream = currentStream();
+        if (stream != null) {
+            stream.reconnect();
+        }
     }
 
     public void stopReading() {

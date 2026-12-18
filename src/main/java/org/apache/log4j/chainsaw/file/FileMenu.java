@@ -39,6 +39,7 @@ public class FileMenu extends JMenu {
     private final Action exitAction;
     private final Action loadLog4JAction;
     private final Action stopAction;
+    private final Action reconnectAction;
     private final Action saveAction;
 
     public FileMenu(final LogUI logUI) {
@@ -99,6 +100,13 @@ public class FileMenu extends JMenu {
                 openSshDialog(logUI);
             }
         });
+        reconnectAction = new AbstractAction("Reconnect Journal") {
+            public void actionPerformed(ActionEvent event) {
+                logUI.reconnectJournal();
+            }
+        };
+        reconnectAction.setEnabled(false);
+        add(reconnectAction);
         add(stopAction);
         add(saveAction);
         addSeparator();
@@ -204,6 +212,10 @@ public class FileMenu extends JMenu {
 
     public Action getLog4JFileOpenAction() {
         return loadLog4JAction;
+    }
+
+    public Action getReconnectAction() {
+        return reconnectAction;
     }
 
     public Action getStopAction() {
