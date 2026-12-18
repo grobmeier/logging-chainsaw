@@ -21,9 +21,12 @@ import java.awt.event.InputEvent;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseListener;
 import javax.swing.JTable;
+import javax.swing.JViewport;
 import javax.swing.table.JTableHeader;
+import javax.swing.table.TableColumn;
 import javax.swing.table.TableColumnModel;
 import org.apache.log4j.chainsaw.ChainsawColumns;
+import org.apache.log4j.chainsaw.ChainsawConstants;
 import org.apache.log4j.chainsaw.SortTableModel;
 import org.apache.log4j.chainsaw.helper.SwingHelper;
 
@@ -43,6 +46,44 @@ public class JSortTable extends JTable implements MouseListener {
     public JSortTable(SortTableModel model) {
         super(model);
         initSortHeader();
+    }
+
+    @Override
+    public boolean getScrollableTracksViewportWidth() {
+        return super.getScrollableTracksViewportWidth()
+                || (getParent() instanceof JViewport && getParent().getWidth() > getPreferredSize().width);
+    }
+
+    @Override
+    public void doLayout() {
+        if (getAutoResizeMode() != AUTO_RESIZE_OFF
+                || (getTableHeader() != null && getTableHeader().getResizingColumn() != null)
+                || !layoutMessage(this)) {
+            super.doLayout();
+        }
+    }
+
+    static boolean layoutMessage(JTable table) {
+        TableColumnModel columns = table.getColumnModel();
+        TableColumn message = null;
+        int available = table.getWidth();
+        for (int i = 0; i < columns.getColumnCount(); i++) {
+            TableColumn column = columns.getColumn(i);
+            if (ChainsawConstants.MESSAGE_COL_NAME.equalsIgnoreCase(String.valueOf(column.getHeaderValue()))) {
+                message = column;
+            } else {
+                available -= column.getPreferredWidth();
+            }
+        }
+        if (message == null) {
+            return false;
+        }
+        for (int i = 0; i < columns.getColumnCount(); i++) {
+            TableColumn column = columns.getColumn(i);
+            column.setWidth(
+                    column == message ? Math.max(available, column.getPreferredWidth()) : column.getPreferredWidth());
+        }
+        return true;
     }
 
     public void changeSelection(int rowIndex, int columnIndex, boolean toggle, boolean extend) {
