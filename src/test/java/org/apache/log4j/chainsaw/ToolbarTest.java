@@ -1,0 +1,95 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to you under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package org.apache.log4j.chainsaw;
+
+import static org.junit.Assert.*;
+
+import java.awt.*;
+import java.awt.image.BufferedImage;
+import java.util.HashSet;
+import javax.swing.*;
+import org.apache.log4j.chainsaw.logui.LogUI;
+import org.apache.log4j.chainsaw.prefs.SettingsManager;
+import org.junit.Rule;
+import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
+
+public class ToolbarTest {
+    @Rule
+    public TemporaryFolder home = new TemporaryFolder();
+
+    @Test
+    public void toolbarHasNamedScalableIconsAndKeepsActions() throws Exception {
+        org.junit.Assume.assumeFalse(GraphicsEnvironment.isHeadless());
+        String original = System.getProperty("user.home");
+        System.setProperty("user.home", home.getRoot().getAbsolutePath());
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                var ui = new LogUI(new SettingsManager());
+                try {
+                    ui.activateViewer();
+                    var content = ui.getContentPane();
+                    var toolbar =
+                            (JToolBar) ((BorderLayout) content.getLayout()).getLayoutComponent(BorderLayout.NORTH);
+                    var names = new HashSet<String>();
+                    var icons = new HashSet<Icon>();
+                    for (var child : toolbar.getComponents()) {
+                        if (!(child instanceof AbstractButton)) continue;
+                        var button = (AbstractButton) child;
+                        var icon = button.getIcon();
+                        assertNotNull(button.getAction());
+                        assertNotNull(button.getToolTipText());
+                        assertTrue(icon.getIconWidth() >= 18);
+                        assertEquals(icon.getIconWidth(), icon.getIconHeight());
+                        String name = button.getAccessibleContext().getAccessibleName();
+                        assertNotNull(name);
+                        assertFalse(name.isBlank());
+                        assertTrue(names.add(name));
+                        assertTrue(icons.add(icon));
+                        var sample = new JButton();
+                        sample.setForeground(Color.BLACK);
+                        var light = paint(sample, icon);
+                        sample.setForeground(Color.WHITE);
+                        var dark = paint(sample, icon);
+                        assertFalse(java.util.Arrays.equals(light, dark));
+                        sample.setEnabled(false);
+                        assertFalse(java.util.Arrays.equals(dark, paint(sample, button.getDisabledIcon())));
+                    }
+                    assertEquals(11, names.size());
+                } finally {
+                    ui.getAllReceivers().forEach(receiver -> receiver.shutdown());
+                    ui.dispose();
+                }
+            });
+        } finally {
+            System.setProperty("user.home", original);
+        }
+    }
+
+    private static int[] paint(AbstractButton button, Icon icon) {
+        int size = 2 * icon.getIconWidth();
+        var image = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
+        var g = image.createGraphics();
+        try {
+            g.scale(2, 2);
+            icon.paintIcon(button, g, 0, 0);
+        } finally {
+            g.dispose();
+        }
+        return image.getRGB(0, 0, size, size, null, 0, size);
+    }
+}
