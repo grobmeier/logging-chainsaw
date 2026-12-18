@@ -95,6 +95,14 @@ public class FileMenu extends JMenu {
                 chooseFile(logUI, false, new JFileChooser());
             }
         });
+        add(new AbstractAction("Browse Large Log…") {
+            public void actionPerformed(ActionEvent e) {
+                var chooser = new JFileChooser();
+                if (chooser.showOpenDialog(logUI) == JFileChooser.APPROVE_OPTION) {
+                    new LazyLogWindow(logUI, chooser.getSelectedFile().toPath()).setVisible(true);
+                }
+            }
+        });
         add(new AbstractAction("Stream over SSH…") {
             public void actionPerformed(ActionEvent e) {
                 openSshDialog(logUI);
