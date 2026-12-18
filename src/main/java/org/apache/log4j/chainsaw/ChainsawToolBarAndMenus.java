@@ -27,6 +27,7 @@ import org.apache.log4j.chainsaw.components.elements.SmallButton;
 import org.apache.log4j.chainsaw.components.elements.SmallToggleButton;
 import org.apache.log4j.chainsaw.components.logpanel.LogPanel;
 import org.apache.log4j.chainsaw.file.FileMenu;
+import org.apache.log4j.chainsaw.file.JournalBookmarksMenu;
 import org.apache.log4j.chainsaw.filter.FilterModel;
 import org.apache.log4j.chainsaw.help.HelpManager;
 import org.apache.log4j.chainsaw.icons.ChainsawIcons;
@@ -72,6 +73,7 @@ public class ChainsawToolBarAndMenus implements ChangeListener {
     private final JMenuBar menuBar;
     private final JCheckBoxMenuItem menuShowWelcome = new JCheckBoxMenuItem();
     private final JToolBar toolbar;
+    private final JLabel streamStatus = new JLabel();
     private final LogUI logui;
     private final SmallButton clearButton = new SmallButton();
     private final SmallToggleButton detailPaneButton = new SmallToggleButton();
@@ -491,6 +493,7 @@ public class ChainsawToolBarAndMenus implements ChangeListener {
         helpMenu.add(about);
 
         menuBar.add(fileMenu);
+        menuBar.add(new JournalBookmarksMenu(logui));
         menuBar.add(viewMenu);
         menuBar.add(activeTabMenu);
         menuBar.add(helpMenu);
@@ -710,6 +713,7 @@ public class ChainsawToolBarAndMenus implements ChangeListener {
         toolbar.add(showReceiversButton);
 
         toolbar.add(Box.createHorizontalGlue());
+        toolbar.add(streamStatus);
 
         toolbar.setMargin(buttonMargins);
         toolbar.setFloatable(false);
@@ -756,6 +760,7 @@ public class ChainsawToolBarAndMenus implements ChangeListener {
          */
         LogPanel logPanel = logui.getCurrentLogPanel();
 
+        streamStatus.setText(logui.getStreamStatus());
         fileMenu.getStopAction().setEnabled(logui.isReading());
         fileMenu.getFileSaveAction().setEnabled(logPanel != null);
         boolean activateLogPanelActions = true;
