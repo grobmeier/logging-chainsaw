@@ -634,6 +634,9 @@ public class ColorPanel extends JPanel {
 
         ColorItemListener(final JComboBox box) {
             this.box = box;
+        }
+
+        private void createChooser() {
             colorChooser = new JColorChooser();
             dialog = JColorChooser.createDialog(
                     box,
@@ -654,6 +657,9 @@ public class ColorPanel extends JPanel {
                     box.setBackground((Color) box.getSelectedItem());
                     repaint();
                 } else {
+                    if (dialog == null) {
+                        createChooser();
+                    }
                     box.setBackground(Color.white);
                     int selectedRow = rulesTable.getSelectedRow();
                     int selectedColumn = rulesTable.getSelectedColumn();
