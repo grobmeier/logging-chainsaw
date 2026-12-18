@@ -72,8 +72,8 @@ public class LogPanelPreferenceModel {
     private final boolean wrapMsgDefault = true;
     private final boolean levelIconsDisplayedDefault = false;
 
-    private static final int lowerPanelDividerLocationDefault = 700;
-    private static final int logTreeDividerLocationDefault = 230;
+    private static final String DETAIL_HEIGHT = "logpanel.detailHeight";
+    private static final String LOGGER_WIDTH = "logpanel.loggerWidth";
 
     private static final String conversionPatternDefault = DefaultLayoutFactory.getDefaultPatternLayout();
 
@@ -395,19 +395,41 @@ public class LogPanelPreferenceModel {
     }
 
     public int getLowerPanelDividerLocation() {
-        return tabConfig.getInt(LOWER_PANEL_DIVIDER_LOCATION, lowerPanelDividerLocationDefault);
+        return tabConfig.getInt(LOWER_PANEL_DIVIDER_LOCATION, 475);
     }
 
     public void setLowerPanelDividerLocation(int lowerPanelDividerLocation) {
+        tabConfig.clearProperty(DETAIL_HEIGHT);
         tabConfig.setProperty(LOWER_PANEL_DIVIDER_LOCATION, lowerPanelDividerLocation);
     }
 
     public int getLogTreeDividerLocation() {
-        return tabConfig.getInt(LOG_TREE_DIVIDER_LOCATION, logTreeDividerLocationDefault);
+        return tabConfig.getInt(LOG_TREE_DIVIDER_LOCATION, 230);
     }
 
     public void setLogTreeDividerLocation(int logTreeDividerLocation) {
+        tabConfig.clearProperty(LOGGER_WIDTH);
         tabConfig.setProperty(LOG_TREE_DIVIDER_LOCATION, logTreeDividerLocation);
+    }
+
+    int detailHeight() {
+        return tabConfig.getInt(DETAIL_HEIGHT, -1);
+    }
+
+    int legacyDetailLocation() {
+        // Earlier releases saved the bundled defaults even when the user never moved a divider.
+        int value = getLowerPanelDividerLocation();
+        return tabConfig.containsKey(DETAIL_HEIGHT) || value == 475 ? -1 : value;
+    }
+
+    int loggerWidth() {
+        int oldWidth = getLogTreeDividerLocation();
+        return tabConfig.getInt(LOGGER_WIDTH, oldWidth == 230 ? -1 : oldWidth);
+    }
+
+    void savePaneSizes(int height, int width) {
+        if (height >= 0) tabConfig.setProperty(DETAIL_HEIGHT, height);
+        if (width >= 0) tabConfig.setProperty(LOGGER_WIDTH, width);
     }
 
     public String getConversionPattern() {
