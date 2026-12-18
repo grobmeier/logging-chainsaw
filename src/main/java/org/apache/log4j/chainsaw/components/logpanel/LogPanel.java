@@ -174,7 +174,7 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
     private EventTimeDeltaMatchThumbnail eventTimeDeltaMatchThumbnail;
     private ChainsawReceiver receiver;
     private final JLabel retentionWarning = new JLabel();
-    private final JLabel sourceLabel = new JLabel();
+    private final SourceBar sourceBar = new SourceBar();
     private ChainsawEventBatchListener batchListener;
     private Map<String, RuleColorizer> allColorizers;
 
@@ -1033,11 +1033,9 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
         final JPanel statusLabelPanel = new JPanel();
         statusLabelPanel.setLayout(new BorderLayout());
 
-        sourceLabel.setVisible(false);
-        sourceLabel.setBorder(BorderFactory.createEmptyBorder(4, 8, 4, 8));
         retentionWarning.setVisible(false);
         statusLabelPanel.add(retentionWarning, BorderLayout.SOUTH);
-        statusLabelPanel.add(sourceLabel, BorderLayout.NORTH);
+        statusLabelPanel.add(sourceBar, BorderLayout.NORTH);
         statusLabelPanel.add(upperPanel, BorderLayout.CENTER);
         eventsAndStatusPanel.add(statusLabelPanel, BorderLayout.NORTH);
 
@@ -2824,11 +2822,10 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
     public void setReceiver(ChainsawReceiver rx) {
         receiver = rx;
         if (rx instanceof TextLogReceiver) {
-            String label = "Source · " + ((TextLogReceiver) rx).getSourceLabel();
-            sourceLabel.setText(label);
-            sourceLabel.setToolTipText(label);
+            sourceBar.showSource((TextLogReceiver) rx);
+        } else {
+            sourceBar.setVisible(false);
         }
-        sourceLabel.setVisible(rx instanceof TextLogReceiver);
         receiver.addPropertyChangeListener(((pce) -> {
             if (pce.getPropertyName().equals("name")) {
                 //                this.identifier = pce.getNewValue();
