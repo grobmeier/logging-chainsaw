@@ -121,6 +121,8 @@ public class TextLogReceiverTest {
         List<String> args = TextLogReceiver.sshCommand("dev@work-host", command).command();
         assertEquals("ssh", args.get(0));
         assertTrue(args.contains("BatchMode=yes"));
+        assertTrue(args.contains("ServerAliveInterval=30"));
+        assertTrue(args.contains("ServerAliveCountMax=3"));
         assertTrue(args.contains("StrictHostKeyChecking=yes"));
         assertEquals(List.of("--", "dev@work-host", command), args.subList(args.size() - 3, args.size()));
         assertThrows(IllegalArgumentException.class, () -> TextLogReceiver.sshCommand("-V", command));
@@ -129,9 +131,21 @@ public class TextLogReceiverTest {
     }
 
     @Test
+    public void explicitIdentityIsOneLocalArgument() {
+        Path identity = Path.of("keys", "my key").toAbsolutePath();
+        List<String> args =
+                TextLogReceiver.sshCommand("dev", "journalctl -f", identity).command();
+        assertTrue(args.contains("IdentitiesOnly=yes"));
+        assertEquals(identity.toString(), args.get(args.indexOf("-i") + 1));
+        assertEquals(List.of("--", "dev", "journalctl -f"), args.subList(args.size() - 3, args.size()));
+        assertFalse(TextLogReceiver.sshCommand("dev", "date").command().contains("-i"));
+    }
+
+    @Test
     public void commandReportsFailureAfterDeliveringItsOutput() throws Exception {
         start(testCommand("fail"));
         assertTrue(status.poll(5, SECONDS).contains("status 7"));
+        assertEquals("SSH failed", receiver.getStreamStatus());
         assertEquals(List.of("first", "last"), List.copyOf(rows));
         assertFalse(receiver.isRunning());
     }
@@ -141,11 +155,59 @@ public class TextLogReceiverTest {
         start(testCommand("wait"));
         ProcessHandle child =
                 ProcessHandle.of(Long.parseLong(rows.poll(5, SECONDS))).orElseThrow();
+        assertEquals("SSH running", receiver.getStreamStatus());
         receiver.shutdown();
+        assertEquals("SSH stopped", receiver.getStreamStatus());
         child.onExit().get(5, SECONDS);
         assertFalse(child.isAlive());
         assertFalse(receiver.isRunning());
         assertEquals("Stopped fixture", status.poll(5, SECONDS));
+    }
+
+    @Test
+    public void identifiesJournalUnitsWithoutShowingOtherArguments() {
+        TextLogReceiver source = TextLogReceiver.ssh(
+                "test.example", "sudo -n journalctl -f -u checks.service -u audit.service TOKEN=private", status::add);
+        assertEquals("SSH test.example · systemd journal · checks.service, audit.service", source.getSourceLabel());
+        assertEquals(
+                "SSH test.example",
+                TextLogReceiver.ssh("test.example", "echo private", status::add).getSourceLabel());
+    }
+
+    @Test
+    public void plainLinesHaveNoSyntheticLoggerHierarchy() throws Exception {
+        Path path = folder.newFile("example.test.log").toPath();
+        Files.writeString(path, "plain line\n");
+        TextLogReceiver source = new TextLogReceiver(path, false, status::add);
+        assertEquals(path.toAbsolutePath().toString(), source.getSourceLabel());
+        BlockingQueue<ChainsawLoggingEvent> events = new LinkedBlockingQueue<>();
+        source.addChainsawEventBatchListener(events::addAll);
+        start(source);
+        assertEquals("No logger", events.poll(5, SECONDS).m_logger);
+    }
+
+    @Test
+    public void journalRowsIdentifyTheUnitForFilesAndCommands() throws Exception {
+        List<ChainsawLoggingEvent> events = snapshot("journal");
+        assertEquals(6, events.size());
+        assertEquals("audit.service", events.get(5).getProperty("SERVICE"));
+        assertEquals("café\nok", events.get(5).m_message);
+        assertEquals("checks.service", events.get(0).getProperty("SERVICE"));
+        assertEquals("first\nsecond", events.get(0).m_message);
+        assertEquals(Instant.ofEpochSecond(1700000000, 123456000), events.get(0).m_timestamp);
+        assertEquals(Level.WARN, events.get(0).m_level);
+        assertEquals("audit.service", events.get(1).getProperty("SERVICE"));
+        assertNull(events.get(2).getProperty("SERVICE"));
+        assertEquals("unknown", events.get(2).m_message);
+        assertEquals(Files.readAllLines(sample("journal")).get(3), events.get(3).m_message);
+        assertEquals(Files.readAllLines(sample("journal")).get(4), events.get(4).m_message);
+
+        BlockingQueue<ChainsawLoggingEvent> streamed = new LinkedBlockingQueue<>();
+        TextLogReceiver command = testCommand(sample("journal").toString());
+        command.addChainsawEventBatchListener(streamed::addAll);
+        start(command);
+        assertEquals("checks.service", streamed.poll(5, SECONDS).getProperty("SERVICE"));
+        assertEquals("audit.service", streamed.poll(5, SECONDS).getProperty("SERVICE"));
     }
 
     private Path sample(String name) throws Exception {
@@ -158,6 +220,7 @@ public class TextLogReceiverTest {
         source.addChainsawEventBatchListener(events::addAll);
         start(source);
         assertNotNull(status.poll(5, SECONDS));
+        assertEquals("", source.getStreamStatus());
         return List.copyOf(events);
     }
 
@@ -231,6 +294,7 @@ public class TextLogReceiverTest {
         command.addChainsawEventBatchListener(streamed::addAll);
         start(command);
         assertEquals("Finished reading fixture", status.poll(5, SECONDS));
+        assertEquals("SSH ended", command.getStreamStatus());
         assertEquals(fileEvents.size(), streamed.size());
         for (ChainsawLoggingEvent expected : fileEvents) {
             ChainsawLoggingEvent actual = streamed.remove();
