@@ -16,6 +16,7 @@
  */
 package org.apache.log4j.chainsaw.logui;
 
+import java.awt.EventQueue;
 import java.util.ArrayList;
 import java.util.List;
 import org.apache.log4j.chainsaw.ChainsawEventBatchListener;
@@ -27,17 +28,68 @@ final class ExpressionTabs implements ChainsawEventBatchListener {
     private final List<ChainsawEventBatchListener> tabs = new ArrayList<>();
 
     void add(Rule rule, ChainsawEventBatchListener tab) {
-        tabs.add(events -> {
-            List<ChainsawLoggingEvent> matches = new ArrayList<>();
+        add(rule, tab, List.of());
+    }
+
+    void add(Rule rule, ChainsawEventBatchListener tab, List<ChainsawLoggingEvent> history) {
+        Subscription subscription = new Subscription(rule, tab);
+        tabs.add(subscription);
+        if (!history.isEmpty()) {
+            subscription.history = history;
+            EventQueue.invokeLater(subscription::scan);
+        }
+    }
+
+    private static final class Subscription implements ChainsawEventBatchListener {
+        private final Rule rule;
+        private final ChainsawEventBatchListener tab;
+        private List<ChainsawLoggingEvent> history;
+        private int index;
+        private final List<ChainsawLoggingEvent> pending = new ArrayList<>();
+        private final List<ChainsawLoggingEvent> live = new ArrayList<>();
+
+        Subscription(Rule rule, ChainsawEventBatchListener tab) {
+            this.rule = rule;
+            this.tab = tab;
+        }
+
+        // Keep rule evaluation on the event thread, but let input and paints run between slices.
+        private void scan() {
+            long start = System.nanoTime();
+            do {
+                ChainsawLoggingEvent event = history.get(index++);
+                if (rule.evaluate(event, null)) {
+                    pending.add(event);
+                }
+            } while (index < history.size() && pending.size() < 512 && System.nanoTime() - start < 6000000L);
+            // Yield frequently without triggering a table refresh for every sparse match.
+            if (!pending.isEmpty() && (pending.size() == 512 || index == history.size())) {
+                tab.receiveChainsawEventBatch(List.copyOf(pending));
+                pending.clear();
+            }
+            if (index < history.size()) {
+                EventQueue.invokeLater(this::scan);
+                return;
+            }
+            history = null;
+            if (!live.isEmpty()) {
+                tab.receiveChainsawEventBatch(List.copyOf(live));
+                live.clear();
+            }
+        }
+
+        @Override
+        public void receiveChainsawEventBatch(List<ChainsawLoggingEvent> events) {
+            List<ChainsawLoggingEvent> matches = history == null ? new ArrayList<>() : live;
             for (ChainsawLoggingEvent event : events) {
                 if (rule.evaluate(event, null)) {
                     matches.add(event);
                 }
             }
-            if (!matches.isEmpty()) {
+            if (history == null && !matches.isEmpty()) {
                 tab.receiveChainsawEventBatch(matches);
             }
-        });
+        }
     }
 
     @Override
