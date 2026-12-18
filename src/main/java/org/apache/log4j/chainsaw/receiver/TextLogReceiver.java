@@ -142,6 +142,12 @@ public final class TextLogReceiver extends ChainsawReceiverSkeleton {
         setName(name);
     }
 
+    /** The input mode and location, independent of the current connection state. */
+    public String getSourceDescription() {
+        if (file == null) return getSourceLabel();
+        return (follow ? "Follow · " : "File · ") + getSourceLabel();
+    }
+
     public String getSourceLabel() {
         if (file != null) {
             return file.toAbsolutePath().toString();
