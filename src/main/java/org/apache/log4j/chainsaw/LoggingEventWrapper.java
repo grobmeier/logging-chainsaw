@@ -46,7 +46,7 @@ public class LoggingEventWrapper {
 
     private boolean searchMatch = false;
     // a Map of event fields to Sets of string matches (can be used to render matches differently)
-    Map eventMatches = new HashMap();
+    private Map eventMatches = Map.of();
     private LoggingEventWrapper syncWrapper;
     private boolean displayed;
 
@@ -106,8 +106,14 @@ public class LoggingEventWrapper {
     }
 
     public void evaluateSearchRule(Rule searchRule) {
-        eventMatches.clear();
-        searchMatch = searchRule != null && searchRule.evaluate(loggingEvent, eventMatches);
+        if (searchRule == null) {
+            eventMatches = Map.of();
+            searchMatch = false;
+            return;
+        }
+        Map matches = new HashMap();
+        searchMatch = searchRule.evaluate(loggingEvent, matches);
+        eventMatches = searchMatch && !matches.isEmpty() ? matches : Map.of();
     }
 
     public Map getSearchMatches() {

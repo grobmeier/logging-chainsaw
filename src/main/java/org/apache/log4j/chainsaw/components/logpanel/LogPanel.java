@@ -909,6 +909,7 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
                 } else {
                     if (currentEvent != null) {
                         table.scrollToRow(tableModel.getRowIndex(currentEvent));
+                        currentEvent = null;
                     }
                 }
             }
@@ -2291,7 +2292,7 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
         if (requestedFind == null && requestedRefine == null) {
             publishSearch();
         } else {
-            search.start(tableModel.getAllEvents(), requestedFind, requestedRefine, this::publishSearch);
+            search.start(tableModel.getAllEvents(), requestedFind, requestedRefine, findRule, this::publishSearch);
         }
     }
 
@@ -2300,7 +2301,9 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
             findRule = requestedFind;
             tableModel.updateEventsWithFindRule(findRule);
             searchModel.updateEventsWithFindRule(findRule);
-            currentColorizer.setFindRule(findRule);
+            colorizedEventAndSearchMatchThumbnail.configureColors();
+            table.repaint();
+            searchTable.repaint();
             tableRuleMediator.setFindRule(findRule);
             searchRuleMediator.setFindRule(findRule);
             if (isSearchResultsVisible()) {
@@ -2919,7 +2922,9 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
                 }
                 searchRowAdded = searchRowAdded || isSearchCurrentRowAdded;
             }
-            // fire after adding all events
+            // An unmatched arrival can still evict a visible row.
+            rowAdded |= tableModel.getRowCount() != startingRow;
+            searchRowAdded |= searchModel.getRowCount() != startingSearchRow;
             if (rowAdded) {
                 tableModel.fireTableEvent(startingRow, startingRow + addedRowCount, addedRowCount);
             }
@@ -2951,6 +2956,8 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
                 if (newIndex >= 0) {
                     // Don't scroll, just maintain selection...
                     table.setRowSelectionInterval(newIndex, newIndex);
+                } else {
+                    table.clearSelection();
                 }
             }
             if (batchListener != null) {
@@ -2992,7 +2999,11 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
         private void setFilter() {
             String text = textField.getText();
             try {
-                requestRefine(text.isBlank() ? null : new PanelSearch.Query(ExpressionRule.getRule(text)));
+                if (text.equals(currentFindRuleText)) {
+                    requestRefine(requestedFind);
+                } else {
+                    requestRefine(text.isBlank() ? null : new PanelSearch.Query(ExpressionRule.getRule(text)));
+                }
                 textField.setToolTipText(defaultToolTip);
                 textField.setBackground(UIManager.getColor("TextField.background"));
             } catch (IllegalArgumentException ex) {
@@ -3582,113 +3593,28 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
             });
 
             tableModel.addTableModelListener(e -> {
-                int firstRow = e.getFirstRow();
-                // lastRow may be Integer.MAX_VALUE..if so, set lastRow to rowcount - 1 (so rowcount may be negative
-                // here, which will bypass for loops below)
-                int lastRow = Math.min(e.getLastRow(), table.getRowCount() - 1);
-                // clear everything if we got an event w/-1 for first or last row
-                if (firstRow < 0 || lastRow < 0) {
+                int size = tableModel.getRowCount();
+                int first = Math.max(0, e.getFirstRow());
+                int last = Math.min(e.getLastRow(), size - 1);
+                if (e.getType() == TableModelEvent.DELETE || e.getFirstRow() < 0) {
+                    first = 0;
+                    last = size - 1;
+                }
+                if (first == 0 && last == size - 1) {
                     primaryList.clear();
                     secondaryList.clear();
+                } else if (e.getType() != TableModelEvent.INSERT) {
+                    int from = first;
+                    int to = last;
+                    primaryList.removeIf(mark -> mark.rowNum >= size || (mark.rowNum >= from && mark.rowNum <= to));
+                    secondaryList.removeIf(mark -> mark.rowNum >= size || (mark.rowNum >= from && mark.rowNum <= to));
                 }
-
-                //                    System.out.println("lastRow: " + lastRow + ", first row: " + firstRow + ",
-                // original last row: " + e.getLastRow() + ", type: " + e.getType());
-
-                List displayedEvents = tableModel.getFilteredEvents();
-                if (e.getType() == TableModelEvent.INSERT) {
-                    //                        System.out.println("insert - current warnings: " + warnings.size() + ",
-                    // errors: " + errors.size() + ", first row: " + firstRow + ", last row: " + lastRow);
-                    for (int i = firstRow; i < lastRow; i++) {
-                        LoggingEventWrapper event = (LoggingEventWrapper) displayedEvents.get(i);
-                        ThumbnailLoggingEventWrapper wrapper = new ThumbnailLoggingEventWrapper(i, event);
-                        if (secondaryMatches(wrapper)) {
-                            secondaryList.add(wrapper);
-                            //                                System.out.println("added warning: " + i + " - " +
-                            // event.getLevel());
-                        }
-                        if (primaryMatches(wrapper)) {
-                            // add to this one
-                            primaryList.add(wrapper);
-                        }
-                        //                                System.out.println("added error: " + i + " - " +
-                        // event.getLevel());
-                    }
-                    //                        System.out.println("insert- new warnings: " + warnings + ", errors: " +
-                    // errors);
-
-                    // run evaluation on rows & add to list
-                } else if (e.getType() == TableModelEvent.DELETE) {
-                    // find each eventwrapper with an id in the deleted range and remove it...
-                    //                        System.out.println("delete- current warnings: " + warnings.size() + ",
-                    // errors: " + errors.size() + ", first row: " + firstRow + ", last row: " + lastRow + ", displayed
-                    // event count: " + displayedEvents.size() );
-                    for (Iterator<ThumbnailLoggingEventWrapper> iter = secondaryList.iterator(); iter.hasNext(); ) {
-                        ThumbnailLoggingEventWrapper wrapper = iter.next();
-                        if ((wrapper.rowNum >= firstRow) && (wrapper.rowNum <= lastRow)) {
-                            //                                System.out.println("deleting find: " + wrapper);
-                            iter.remove();
-                        }
-                    }
-                    for (Iterator<ThumbnailLoggingEventWrapper> iter = primaryList.iterator(); iter.hasNext(); ) {
-                        ThumbnailLoggingEventWrapper wrapper = iter.next();
-                        if ((wrapper.rowNum >= firstRow) && (wrapper.rowNum <= lastRow)) {
-                            //                                System.out.println("deleting error: " + wrapper);
-                            iter.remove();
-                        }
-                    }
-                    //                        System.out.println("delete- new warnings: " + warnings.size() + ", errors:
-                    // " + errors.size());
-
-                    // remove any matching rows
-                } else if (e.getType() == TableModelEvent.UPDATE) {
-                    //                        System.out.println("update - about to delete old warnings in range: " +
-                    // firstRow + " to " + lastRow + ", current warnings: " + warnings.size() + ", errors: " +
-                    // errors.size());
-                    // find each eventwrapper with an id in the deleted range and remove it...
-                    for (Iterator<ThumbnailLoggingEventWrapper> iter = secondaryList.iterator(); iter.hasNext(); ) {
-                        ThumbnailLoggingEventWrapper wrapper = iter.next();
-                        if ((wrapper.rowNum >= firstRow) && (wrapper.rowNum <= lastRow)) {
-                            //                                System.out.println("update - deleting warning: " +
-                            // wrapper);
-                            iter.remove();
-                        }
-                    }
-                    for (Iterator<ThumbnailLoggingEventWrapper> iter = primaryList.iterator(); iter.hasNext(); ) {
-                        ThumbnailLoggingEventWrapper wrapper = iter.next();
-                        if ((wrapper.rowNum >= firstRow) && (wrapper.rowNum <= lastRow)) {
-                            //                                System.out.println("update - deleting error: " + wrapper);
-                            iter.remove();
-                        }
-                    }
-                    //                        System.out.println("update - after deleting old warnings in range: " +
-                    // firstRow + " to " + lastRow + ", new warnings: " + warnings.size() + ", errors: " +
-                    // errors.size());
-                    // NOTE: for update, we need to do i<= lastRow
-                    for (int i = firstRow; i <= lastRow; i++) {
-                        LoggingEventWrapper event = (LoggingEventWrapper) displayedEvents.get(i);
-                        ThumbnailLoggingEventWrapper wrapper = new ThumbnailLoggingEventWrapper(i, event);
-                        //                                System.out.println("update - adding error: " + i + ", event: "
-                        // + event.getMessage());
-                        // only add event to thumbnail if there is a color
-                        if (primaryMatches(wrapper)) {
-                            // !wrapper.loggingEvent.getColorRuleBackground().equals(ChainsawConstants.COLOR_DEFAULT_BACKGROUND)
-                            primaryList.add(wrapper);
-                        } else {
-                            primaryList.remove(wrapper);
-                        }
-
-                        if (secondaryMatches(wrapper)) {
-                            // event.isSearchMatch())
-                            //                                System.out.println("update - adding marker: " + i + ",
-                            // event: " + event.getMessage());
-                            secondaryList.add(wrapper);
-                        } else {
-                            secondaryList.remove(wrapper);
-                        }
-                    }
-                    //                        System.out.println("update - new warnings: " + warnings.size() + ",
-                    // errors: " + errors.size());
+                for (int i = first; i <= last; i++) {
+                    LoggingEventWrapper row = tableModel.getRow(i);
+                    if (row == null) break;
+                    ThumbnailLoggingEventWrapper mark = new ThumbnailLoggingEventWrapper(i, row);
+                    if (primaryMatches(mark)) primaryList.add(mark);
+                    if (secondaryMatches(mark)) secondaryList.add(mark);
                 }
                 revalidate();
                 repaint();

@@ -68,7 +68,7 @@ public class ChainsawCyclicBufferTableModel extends AbstractTableModel
     private final EventListenerList eventListenerList = new EventListenerList();
     private final List<String> columnNames = new ArrayList<>(ChainsawColumns.getColumnsNames());
     private boolean sortEnabled = false;
-    private boolean reachedCapacity = false;
+    private boolean visibleEviction;
     private final Logger logger = LogManager.getLogger();
 
     //  protected final Object syncLock = new Object();
@@ -80,6 +80,7 @@ public class ChainsawCyclicBufferTableModel extends AbstractTableModel
     private int uniqueRow;
     private final Set uniquePropertyKeys = new HashSet();
     private Rule ruleMediator;
+    private Rule activeFindRule;
     private final PropertyChangeSupport propertySupport = new PropertyChangeSupport(this);
     private RuleColorizer colorizer;
     private final String tableModelName;
@@ -348,7 +349,7 @@ public class ChainsawCyclicBufferTableModel extends AbstractTableModel
      */
     @Override
     public void clearModel() {
-        reachedCapacity = false;
+        visibleEviction = false;
 
         synchronized (mutex) {
             unfilteredList.clear();
@@ -408,6 +409,7 @@ public class ChainsawCyclicBufferTableModel extends AbstractTableModel
 
     @Override
     public int updateEventsWithFindRule(Rule findRule) {
+        activeFindRule = findRule;
         int count = 0;
         List<LoggingEventWrapper> unfilteredListCopy;
         synchronized (mutex) {
@@ -606,24 +608,26 @@ public class ChainsawCyclicBufferTableModel extends AbstractTableModel
         loggingEventWrapper.updateColorRuleColors(
                 colorizer.getBackgroundColor(loggingEventWrapper.getLoggingEvent()),
                 colorizer.getForegroundColor(loggingEventWrapper.getLoggingEvent()));
-        Rule findRule = colorizer.getFindRule();
+        Rule findRule = activeFindRule;
         if (findRule != null) {
-            loggingEventWrapper.evaluateSearchRule(colorizer.getFindRule());
+            loggingEventWrapper.evaluateSearchRule(findRule);
         }
 
         boolean rowAdded = false;
 
-        /*
-         * If we're in cyclic mode and over budget on the size, the addition of a new event will
-         * cause the oldest event to fall off the cliff. We need to remove that events ID from the
-         * Set so we are not keeping track of IDs for all events ever received (we'd run out of
-         * memory...)
-         */
         synchronized (mutex) {
-            if (cyclic) {
-                CyclicBufferList bufferList = (CyclicBufferList) unfilteredList;
-                if (bufferList.size() == bufferList.getMaxSize()) {
-                    reachedCapacity = true;
+            if (unfilteredList instanceof CyclicBufferList && unfilteredList.size() == cyclicBufferSize) {
+                LoggingEventWrapper oldest = unfilteredList.get(0);
+                if (oldest.isDisplayed()) {
+                    // Sorting changes the view order. IDs alone need not be unique across sources.
+                    for (int i = 0; i < filteredList.size(); i++) {
+                        if (filteredList.get(i) == oldest) {
+                            filteredList.remove(i);
+                            visibleEviction = true;
+                            break;
+                        }
+                    }
+                    oldest.setDisplayed(false);
                 }
             }
             int unfilteredSize = unfilteredList.size();
@@ -689,23 +693,15 @@ public class ChainsawCyclicBufferTableModel extends AbstractTableModel
     @Override
     public void fireTableEvent(final int begin, final int end, final int count) {
         SwingHelper.invokeOnEDT(() -> {
-            if (cyclic) {
-                if (!reachedCapacity) {
-                    // if we didn't loop and it's the 1st time, insert
-                    if ((begin + count) < cyclicBufferSize) {
-                        fireTableRowsInserted(begin, end);
-                    } else {
-                        // we did loop - insert and then update rows
-                        // rows are zero-indexed, subtract 1 from cyclicbuffersize for the event notification
-                        fireTableRowsInserted(begin, cyclicBufferSize - 1);
-                        fireTableRowsUpdated(0, cyclicBufferSize - 1);
-                        reachedCapacity = true;
-                    }
+            if (visibleEviction) {
+                visibleEviction = false;
+                if (begin == getRowCount() && begin > 0) {
+                    fireTableRowsUpdated(0, begin - 1);
                 } else {
-                    fireTableRowsUpdated(0, cyclicBufferSize - 1);
+                    fireTableDataChanged();
                 }
-            } else {
-                fireTableRowsInserted(begin, end);
+            } else if (count > 0) {
+                fireTableRowsInserted(begin, end - 1);
             }
         });
     }
@@ -717,9 +713,9 @@ public class ChainsawCyclicBufferTableModel extends AbstractTableModel
             loggingEventWrapper.updateColorRuleColors(
                     colorizer.getBackgroundColor(loggingEventWrapper.getLoggingEvent()),
                     colorizer.getForegroundColor(loggingEventWrapper.getLoggingEvent()));
-            Rule findRule = colorizer.getFindRule();
+            Rule findRule = activeFindRule;
             if (findRule != null) {
-                loggingEventWrapper.evaluateSearchRule(colorizer.getFindRule());
+                loggingEventWrapper.evaluateSearchRule(findRule);
             }
 
             fireTableRowsUpdated(row, row);
