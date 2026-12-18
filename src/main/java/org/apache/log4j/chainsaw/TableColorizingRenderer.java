@@ -451,7 +451,11 @@ public class TableColorizingRenderer extends DefaultTableCellRenderer {
             background = ChainsawConstants.COLOR_DEFAULT_BACKGROUND;
             foreground = ChainsawConstants.COLOR_DEFAULT_FOREGROUND;
         }
-        if (background.equals(ChainsawConstants.COLOR_DEFAULT_BACKGROUND)
+        // Keep the entire selection visible when focus moves to Find. Leave event colors intact.
+        if (isSelected && UIManager.getLookAndFeel() instanceof FlatLaf) {
+            background = table.getSelectionBackground();
+            foreground = table.getSelectionForeground();
+        } else if (background.equals(ChainsawConstants.COLOR_DEFAULT_BACKGROUND)
                 && foreground.equals(ChainsawConstants.COLOR_DEFAULT_FOREGROUND)) {
             boolean dark = FlatLaf.isLafDark();
             if (isSelected) {
