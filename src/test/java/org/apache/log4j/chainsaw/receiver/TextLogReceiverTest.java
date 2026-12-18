@@ -306,6 +306,79 @@ public class TextLogReceiverTest {
         }
     }
 
+    @Test
+    public void omittedJournalMessageStillProvidesAResumePoint() {
+        TextLogParser parser = new TextLogParser("No logger");
+        List<ChainsawLoggingEvent> events = new java.util.ArrayList<>();
+        parser.accept("{\"__CURSOR\":\"s=a;i=5\",\"__REALTIME_TIMESTAMP\":\"1000000\",\"MESSAGE\":null}", events);
+        assertEquals("s=a;i=5", parser.journalCursor);
+        assertEquals("[Journal message unavailable]", events.get(0).m_message);
+    }
+
+    @Test
+    public void failedJournalCommandDoesNotRetry() throws Exception {
+        start(journalFixture("denied"));
+        assertTrue(status.poll(5, SECONDS).contains("connecting"));
+        assertTrue(status.poll(5, SECONDS).contains("status 1"));
+        assertFalse(receiver.isRunning());
+    }
+
+    @Test
+    public void journalResumesAfterDeliveredCursorAndDropsTornLine() throws Exception {
+        start(journalFixture());
+        assertEquals("first", rows.poll(5, SECONDS));
+        assertEquals("second", rows.poll(8, SECONDS));
+        assertTrue(receiver.getStreamStatus().contains("last received"));
+        receiver.reconnect();
+        assertEquals("third", rows.poll(5, SECONDS));
+        assertTrue(rows.isEmpty());
+    }
+
+    @Test
+    public void stopCancelsJournalBackoff() throws Exception {
+        start(journalFixture());
+        assertEquals("first", rows.poll(5, SECONDS));
+        for (int i = 0; i < 200 && !receiver.getStreamStatus().contains("retry 1"); i++) {
+            Thread.sleep(10);
+        }
+        assertTrue(receiver.getStreamStatus().contains("retry 1"));
+        receiver.shutdown();
+        assertNull(rows.poll(1500, java.util.concurrent.TimeUnit.MILLISECONDS));
+        assertFalse(receiver.isRunning());
+    }
+
+    @Test
+    public void resumeCommandIsBoundedAndRejectsShellInput() {
+        assertEquals(1, TextLogReceiver.retrySeconds(1));
+        assertEquals(2, TextLogReceiver.retrySeconds(2));
+        assertEquals(60, TextLogReceiver.retrySeconds(100));
+        assertEquals(
+                "journalctl -f --no-tail --after-cursor='s=a;i=2' -o json",
+                TextLogReceiver.resumeCommand("journalctl -f -n 100 -o json", "s=a;i=2"));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> TextLogReceiver.resumeCommand("journalctl -f -n 100 -o json", "a' ; id"));
+    }
+
+    private TextLogReceiver journalFixture() throws Exception {
+        return journalFixture("journalctl -f -n 100 -o json");
+    }
+
+    private TextLogReceiver journalFixture(String command) throws Exception {
+        String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
+        String classes = Path.of(Fixture.class
+                        .getProtectionDomain()
+                        .getCodeSource()
+                        .getLocation()
+                        .toURI())
+                .toString();
+        return new TextLogReceiver(
+                "fixture",
+                new ProcessBuilder(java, "-cp", classes, Fixture.class.getName(), command),
+                status::add,
+                remote -> new ProcessBuilder(java, "-cp", classes, Fixture.class.getName(), remote));
+    }
+
     private TextLogReceiver testCommand(String mode) throws Exception {
         String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
         String classes = Path.of(Fixture.class
@@ -320,7 +393,20 @@ public class TextLogReceiverTest {
 
     public static class Fixture {
         public static void main(String[] args) throws Exception {
-            if ("trace".equals(args[0])) {
+            if ("denied".equals(args[0])) {
+                System.exit(1);
+            }
+            if (args[0].startsWith("journalctl")) {
+                int id = args[0].contains("i=2'") ? 3 : args[0].contains("i=1'") ? 2 : 1;
+                String message = new String[] {"", "first", "second", "third"}[id];
+                System.out.println("{\"__CURSOR\":\"s=a;i=" + id
+                        + "\",\"__REALTIME_TIMESTAMP\":\"1000000\",\"MESSAGE\":\"" + message + "\"}");
+                if (id == 1) {
+                    System.out.print("{partial");
+                    System.exit(255);
+                }
+                Thread.sleep(30000);
+            } else if ("trace".equals(args[0])) {
                 System.out.println("ERROR app - failed");
                 Thread.sleep(100);
                 System.out.println("java.lang.Exception: failure\n\tat app.Main.run(Main.java:1)");
