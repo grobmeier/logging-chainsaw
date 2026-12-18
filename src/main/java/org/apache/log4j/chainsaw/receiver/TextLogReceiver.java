@@ -376,16 +376,23 @@ public final class TextLogReceiver extends ChainsawReceiverSkeleton {
             if (owner.isInterrupted()) {
                 throw new InterruptedException();
             }
+            int start = 0;
             for (int i = 0; i < count; i++) {
                 if (bytes[i] == '\n') {
+                    append(bytes, start, i - start);
                     addLine();
-                } else if (partial.size() >= 1024 * 1024) {
-                    throw new IOException("A log line exceeds 1 MiB.");
-                } else {
-                    partial.write(bytes[i]);
+                    start = i + 1;
                 }
             }
+            append(bytes, start, count - start);
             flush();
+        }
+
+        private void append(byte[] bytes, int start, int length) throws IOException {
+            if (partial.size() + length > 1024 * 1024) {
+                throw new IllegalArgumentException("A log line exceeds 1 MiB.");
+            }
+            partial.write(bytes, start, length);
         }
 
         void discardPartialLine() throws InterruptedException {
@@ -420,7 +427,7 @@ public final class TextLogReceiver extends ChainsawReceiverSkeleton {
                 }
                 batchCursor = parser.journalCursor;
             }
-            if (events.size() >= 256) {
+            if (events.size() >= (file == null ? 256 : 2048)) {
                 flush();
             }
         }

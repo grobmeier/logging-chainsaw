@@ -53,7 +53,8 @@ final class LogFileReader {
                 fileKey = attributes.fileKey();
                 opened = true;
                 channel.position(position);
-                ByteBuffer buffer = ByteBuffer.allocate(8192);
+                // Each read yields to Swing. Bound both the read size and the event count per batch.
+                ByteBuffer buffer = ByteBuffer.allocate((int) Math.min(2 * 1024 * 1024, attributes.size() - position));
                 while (position < attributes.size()) {
                     buffer.clear();
                     buffer.limit((int) Math.min(buffer.capacity(), attributes.size() - position));
