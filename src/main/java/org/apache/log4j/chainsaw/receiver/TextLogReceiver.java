@@ -39,6 +39,7 @@ public final class TextLogReceiver extends ChainsawReceiverSkeleton {
     private final Consumer<String> status;
     private volatile Thread worker;
     private Process process;
+    private volatile String streamStatus = "";
 
     public TextLogReceiver(Path file, boolean follow, Consumer<String> status) {
         this.file = file;
@@ -51,10 +52,18 @@ public final class TextLogReceiver extends ChainsawReceiverSkeleton {
     }
 
     public static TextLogReceiver ssh(String host, String command, Consumer<String> status) {
-        return new TextLogReceiver("SSH " + host, sshCommand(host, command), status);
+        return ssh(host, command, null, status);
+    }
+
+    public static TextLogReceiver ssh(String host, String command, Path identity, Consumer<String> status) {
+        return new TextLogReceiver("SSH " + host, sshCommand(host, command, identity), status);
     }
 
     static ProcessBuilder sshCommand(String host, String command) {
+        return sshCommand(host, command, null);
+    }
+
+    public static void validateSshHost(String host) {
         String[] parts = host.split("@", -1);
         if (parts.length > 2 || host.length() > 255) {
             throw new IllegalArgumentException("Enter an SSH alias, a host name or user@host.");
@@ -64,6 +73,10 @@ public final class TextLogReceiver extends ChainsawReceiverSkeleton {
                 throw new IllegalArgumentException("Enter an SSH alias, a host name or user@host.");
             }
         }
+    }
+
+    static ProcessBuilder sshCommand(String host, String command, Path identity) {
+        validateSshHost(host);
         if (command.isBlank() || command.indexOf(0) >= 0) {
             throw new IllegalArgumentException("Enter a remote command.");
         }
@@ -78,7 +91,19 @@ public final class TextLogReceiver extends ChainsawReceiverSkeleton {
                 "StrictHostKeyChecking=yes",
                 "-o",
                 "ClearAllForwardings=yes",
-                "--");
+                "-o",
+                "ServerAliveInterval=30",
+                "-o",
+                "ServerAliveCountMax=3");
+        if (identity != null) {
+            ssh.command()
+                    .addAll(List.of(
+                            "-o",
+                            "IdentitiesOnly=yes",
+                            "-i",
+                            identity.toAbsolutePath().toString()));
+        }
+        ssh.command().add("--");
         ssh.command().add(host);
         ssh.command().add(command);
         return ssh;
@@ -91,6 +116,35 @@ public final class TextLogReceiver extends ChainsawReceiverSkeleton {
         this.command = command;
         this.status = status;
         setName(name);
+    }
+
+    public String getSourceLabel() {
+        if (file != null) {
+            return file.toAbsolutePath().toString();
+        }
+        // Never display the complete command. It can contain credentials.
+        List<String> args = command.command();
+        String remote = args.get(args.size() - 1).trim();
+        String[] tokens = remote.split(" +");
+        int start = 0;
+        if ("sudo".equals(tokens[0])) {
+            start = tokens.length > 1 && "-n".equals(tokens[1]) ? 2 : 1;
+        }
+        if (start >= tokens.length || !"journalctl".equals(tokens[start])) {
+            return getName();
+        }
+        List<String> units = new ArrayList<>();
+        for (int i = start + 2; i < tokens.length; i++) {
+            if (("-u".equals(tokens[i - 1]) || "--unit".equals(tokens[i - 1]))
+                    && tokens[i].matches("[a-zA-Z0-9_@.-]+")) {
+                units.add(tokens[i]);
+            }
+        }
+        return getName() + " · systemd journal" + (units.isEmpty() ? "" : " · " + String.join(", ", units));
+    }
+
+    public String getStreamStatus() {
+        return streamStatus;
     }
 
     public boolean isRunning() {
@@ -106,6 +160,9 @@ public final class TextLogReceiver extends ChainsawReceiverSkeleton {
         if (worker != null) {
             return;
         }
+        if (command != null) {
+            streamStatus = "SSH running";
+        }
         worker = new Thread(this::read, "Chainsaw text reader");
         worker.setDaemon(true);
         worker.start();
@@ -120,11 +177,15 @@ public final class TextLogReceiver extends ChainsawReceiverSkeleton {
                 process.toHandle().destroyForcibly();
                 process = null;
             }
+            if (command != null) {
+                streamStatus = "SSH stopped";
+            }
             status.accept("Stopped " + getName());
         }
     }
 
     private void read() {
+        boolean completed = false;
         String result = "Reading failed for " + getName();
         try {
             Lines lines = new Lines();
@@ -153,6 +214,7 @@ public final class TextLogReceiver extends ChainsawReceiverSkeleton {
             } else {
                 readCommand(lines);
             }
+            completed = true;
             result = "Finished reading " + getName();
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -163,6 +225,9 @@ public final class TextLogReceiver extends ChainsawReceiverSkeleton {
                 if (worker == Thread.currentThread()) {
                     worker = null;
                     process = null;
+                    if (command != null) {
+                        streamStatus = completed ? "SSH ended" : "SSH failed";
+                    }
                     status.accept(result);
                 }
             }
@@ -214,7 +279,7 @@ public final class TextLogReceiver extends ChainsawReceiverSkeleton {
     final class Lines {
         private final ByteArrayOutputStream partial = new ByteArrayOutputStream();
         private final List<ChainsawLoggingEvent> events = new ArrayList<>();
-        private final TextLogParser parser = new TextLogParser(getName());
+        private final TextLogParser parser = new TextLogParser("No logger");
         private boolean receivedLine;
         private final Thread owner = Thread.currentThread();
 

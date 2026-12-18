@@ -19,6 +19,7 @@ package org.apache.log4j.chainsaw.file;
 import java.awt.*;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
+import java.io.File;
 import java.net.URL;
 import javax.swing.*;
 import org.apache.log4j.chainsaw.icons.ChainsawIcons;
@@ -125,9 +126,31 @@ public class FileMenu extends JMenu {
     private void openSshDialog(LogUI logUI) {
         JTextField host = new JTextField(32);
         JTextField command = new JTextField("journalctl -f --no-pager");
+        File[] identity = new File[1];
+        JLabel selected = new JLabel("SSH defaults");
+        JButton clear = new JButton("Clear");
+        clear.addActionListener(event -> {
+            identity[0] = null;
+            selected.setText("SSH defaults");
+        });
+        JButton browse = new JButton("Browse…");
+        browse.addActionListener(event -> {
+            JFileChooser chooser = new JFileChooser();
+            chooser.setDialogTitle("Select SSH identity file");
+            if (chooser.showOpenDialog(logUI) == JFileChooser.APPROVE_OPTION) {
+                identity[0] = chooser.getSelectedFile();
+                selected.setText(identity[0].getName());
+            }
+        });
+        JPanel identityPanel = new JPanel(new BorderLayout(6, 0));
+        identityPanel.add(selected, BorderLayout.CENTER);
+        identityPanel.add(clear, BorderLayout.WEST);
+        identityPanel.add(browse, BorderLayout.EAST);
         Object[] fields = {
             "SSH host or alias",
             host,
+            "SSH identity file (optional)",
+            identityPanel,
             "Command to run on the remote host",
             command,
             "Use a known host and a key that needs no prompt.",
@@ -144,7 +167,7 @@ public class FileMenu extends JMenu {
                         "Run on Host")
                 == JOptionPane.OK_OPTION) {
             try {
-                logUI.streamSsh(host.getText().trim(), command.getText());
+                logUI.streamSsh(host.getText().trim(), command.getText(), identity[0]);
                 return;
             } catch (IllegalArgumentException ex) {
                 JOptionPane.showMessageDialog(logUI, ex.getMessage(), "SSH", JOptionPane.WARNING_MESSAGE);

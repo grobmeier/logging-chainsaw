@@ -198,7 +198,23 @@ public class LogUI extends JFrame {
     }
 
     public void streamSsh(String host, String command) {
-        openTextLog(TextLogReceiver.ssh(host, command, this::streamStatus), "Streaming from ");
+        streamSsh(host, command, null);
+    }
+
+    public void streamSsh(String host, String command, File identity) {
+        streamSsh(host, command, identity, null);
+    }
+
+    public void streamSsh(String host, String command, File identity, String bookmark) {
+        if (identity != null && (!identity.isFile() || !identity.canRead())) {
+            throw new IllegalArgumentException("Select a readable SSH identity file.");
+        }
+        TextLogReceiver receiver =
+                TextLogReceiver.ssh(host, command, identity == null ? null : identity.toPath(), this::streamStatus);
+        if (bookmark != null) {
+            receiver.setName(bookmark + " · " + receiver.getName());
+        }
+        openTextLog(receiver, "Starting SSH for ");
     }
 
     private void openTextLog(TextLogReceiver receiver, String action) {
@@ -235,6 +251,11 @@ public class LogUI extends JFrame {
             return (TextLogReceiver) panel.getReceiver();
         }
         return null;
+    }
+
+    public String getStreamStatus() {
+        TextLogReceiver stream = currentStream();
+        return stream == null ? "" : stream.getStreamStatus();
     }
 
     public boolean isReading() {
