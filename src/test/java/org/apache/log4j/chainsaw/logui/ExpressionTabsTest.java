@@ -17,9 +17,14 @@
 package org.apache.log4j.chainsaw.logui;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import javax.swing.SwingUtilities;
 import org.apache.log4j.chainsaw.logevents.ChainsawLoggingEvent;
 import org.apache.log4j.chainsaw.logevents.ChainsawLoggingEventBuilder;
 import org.apache.log4j.rule.ExpressionRule;
@@ -41,6 +46,40 @@ public class ExpressionTabsTest {
 
         assertEquals(List.of(warn, error), warnings);
         assertEquals(List.of(error), errors);
+    }
+
+    @Test
+    public void historyYieldsToSwingAndKeepsLiveMatchesInOrder() throws Exception {
+        ExpressionTabs tabs = new ExpressionTabs();
+        List<ChainsawLoggingEvent> history = new ArrayList<>();
+        for (int i = 0; i < 5000; i++) {
+            history.add(event("WARN"));
+        }
+        List<ChainsawLoggingEvent> received = new ArrayList<>();
+        ChainsawLoggingEvent live = event("ERROR");
+        CountDownLatch complete = new CountDownLatch(1);
+        AtomicInteger atInput = new AtomicInteger(-1);
+        SwingUtilities.invokeAndWait(() -> {
+            tabs.add(
+                    ExpressionRule.getRule("LEVEL >= WARN"),
+                    batch -> {
+                        assertTrue(SwingUtilities.isEventDispatchThread());
+                        received.addAll(batch);
+                        if (batch.contains(live)) {
+                            complete.countDown();
+                        }
+                    },
+                    history);
+            SwingUtilities.invokeLater(() -> {
+                atInput.set(received.size());
+                tabs.receiveChainsawEventBatch(List.of(event("INFO"), live));
+            });
+        });
+        assertTrue(complete.await(5, TimeUnit.SECONDS));
+        assertTrue(atInput.get() >= 0 && atInput.get() < history.size());
+        List<ChainsawLoggingEvent> expected = new ArrayList<>(history);
+        expected.add(live);
+        assertEquals(expected, received);
     }
 
     private static ChainsawLoggingEvent event(String level) {
