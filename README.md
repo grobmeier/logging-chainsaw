@@ -31,6 +31,18 @@ More information can be found on the Chainsaw website: http://logging.apache.org
 
 Please start the ChainsawStarter class, which has a main method.
 
+## Browse a large log
+
+Select **File → Browse Large Log…** for a static UTF-8 text file. Use First,
+Previous, Next or Last. To jump to a page, enter its number and press Return.
+
+Chainsaw reads about 64 KiB at a time in a separate read-only window.
+It looks back up to 4 KiB for a line break. A long line or a stack trace
+can span pages. Reopen the file if Chainsaw detects a change.
+
+Use **Open Snapshot…** for parsed events, Find and Refine. Use **Open and Follow…**
+for a growing log.
+
 ## Cyclic history
 
 Each cyclic history retains the newest events within the row limit and an estimated
