@@ -1,0 +1,156 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to you under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package org.apache.log4j.chainsaw.components.logpanel;
+
+import static org.junit.Assert.*;
+import static org.junit.Assume.assumeFalse;
+
+import java.awt.Component;
+import java.awt.Container;
+import java.awt.GraphicsEnvironment;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
+import javax.swing.JTable;
+import javax.swing.JTextField;
+import javax.swing.SwingUtilities;
+import org.apache.log4j.chainsaw.ChainsawConstants;
+import org.apache.log4j.chainsaw.logevents.ChainsawLoggingEvent;
+import org.apache.log4j.chainsaw.logevents.ChainsawLoggingEventBuilder;
+import org.apache.log4j.chainsaw.logevents.Level;
+import org.apache.log4j.chainsaw.logui.LogUI;
+import org.apache.log4j.chainsaw.prefs.SettingsManager;
+import org.junit.Rule;
+import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
+
+public class FindRefineTest {
+    @Rule
+    public TemporaryFolder home = new TemporaryFolder();
+
+    private LogUI ui;
+    private LogPanel panel;
+
+    @Test
+    public void newerSearchWinsAndNewRowsUseBothRules() throws Exception {
+        assumeFalse(GraphicsEnvironment.isHeadless());
+        String original = System.getProperty("user.home");
+        System.setProperty("user.home", home.getRoot().getAbsolutePath());
+        try {
+            var file = home.newFile("queries.log");
+            SwingUtilities.invokeAndWait(() -> {
+                ui = new LogUI(new SettingsManager());
+                ui.activateViewer();
+                ui.openLogFile(file, false);
+            });
+            SwingUtilities.invokeAndWait(() -> {
+                panel = ui.getCurrentLogPanel();
+                List<ChainsawLoggingEvent> rows = new ArrayList<>();
+                for (int i = 0; i < 5000; i++) {
+                    rows.add(event("old"));
+                }
+                rows.add(event("new"));
+                panel.receiveChainsawEventBatch(rows);
+                panel.updateFindRule("MSG ~= 'old'");
+                assertFalse(
+                        "Find blocked the caller until all matches were applied",
+                        panel.getFilteredEvents().get(0).isSearchMatch());
+            });
+            SwingUtilities.invokeAndWait(() -> {
+                panel.setFindText("MSG ~= 'new'");
+                panel.receiveChainsawEventBatch(List.of(event("new arrival")));
+                panel.setRefineFocusText("MSG ~= 'old'");
+                panel.setRefineFocusText("MSG ~= 'new'");
+            });
+            await(() -> panel.getFilteredEvents().size() == 2
+                    && panel.getFilteredEvents().stream()
+                            .allMatch(row -> row.isSearchMatch()
+                                    && !row.getSearchMatches().isEmpty()));
+            SwingUtilities.invokeAndWait(() -> {
+                JTable table = visible(panel, JTable.class);
+                assertNotNull(table);
+                table.setRowSelectionInterval(0, 0);
+                panel.findPrevious();
+                assertEquals(1, table.getSelectedRow());
+                panel.findNext();
+                assertEquals(0, table.getSelectedRow());
+                panel.setRefineFocusText("LEVEL >=");
+            });
+            await(() -> invalidRefine(panel));
+            SwingUtilities.invokeAndWait(() -> {
+                assertEquals(2, panel.getFilteredEvents().size());
+                panel.updateFindRule("MSG ~= 'old'");
+                panel.updateFindRule(null);
+            });
+            await(() -> panel.getFilteredEvents().size() == 2
+                    && panel.getFilteredEvents().stream().noneMatch(row -> row.isSearchMatch()));
+            SwingUtilities.invokeAndWait(() -> panel.setRefineFocusText(""));
+            await(() -> panel.getFilteredEvents().size() == 5002
+                    && panel.getFilteredEvents().stream().noneMatch(row -> row.isSearchMatch()));
+        } finally {
+            SwingUtilities.invokeAndWait(() -> {
+                if (ui != null) {
+                    ui.getAllReceivers().forEach(receiver -> receiver.shutdown());
+                    ui.dispose();
+                }
+            });
+            System.setProperty("user.home", original);
+        }
+    }
+
+    private static <T> T visible(Container parent, Class<T> type) {
+        for (Component child : parent.getComponents()) {
+            if (child.isShowing() && type.isInstance(child)) return type.cast(child);
+            if (child instanceof Container) {
+                T match = visible((Container) child, type);
+                if (match != null) return match;
+            }
+        }
+        return null;
+    }
+
+    private static boolean invalidRefine(Container parent) {
+        for (Component child : parent.getComponents()) {
+            if (child instanceof JTextField
+                    && "LEVEL >=".equals(((JTextField) child).getText())
+                    && ChainsawConstants.INVALID_EXPRESSION_BACKGROUND.equals(child.getBackground())) return true;
+            if (child instanceof Container && invalidRefine((Container) child)) return true;
+        }
+        return false;
+    }
+
+    private static ChainsawLoggingEvent event(String message) {
+        return new ChainsawLoggingEventBuilder()
+                .setLogger("test")
+                .setLevel(Level.INFO)
+                .setTimestamp(Instant.now())
+                .setMessage(message)
+                .create();
+    }
+
+    private static void await(BooleanSupplier check) throws Exception {
+        AtomicBoolean done = new AtomicBoolean();
+        for (int i = 0; i < 200; i++) {
+            SwingUtilities.invokeAndWait(() -> done.set(check.getAsBoolean()));
+            if (done.get()) return;
+            Thread.sleep(25);
+        }
+        fail("Search results did not settle");
+    }
+}
