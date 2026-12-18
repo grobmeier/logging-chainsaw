@@ -31,6 +31,20 @@ More information can be found on the Chainsaw website: http://logging.apache.org
 
 Please start the ChainsawStarter class, which has a main method.
 
+## Cyclic history
+
+Each cyclic history retains the newest events within the row limit and an estimated
+128 MiB event budget. To change the budget, set the JVM property
+`-Dchainsaw.maxRetainedBytes=67108864` for 64 MiB. Use a positive number of bytes.
+
+The estimate includes 256 bytes per event, two bytes per UTF-16 code unit in
+event text and metadata, and 64 bytes per property or MDC entry at admission.
+If one event exceeds the budget, Chainsaw skips it and shows the count above the table.
+Clear the history to reset the count. Disabling cyclic mode removes both limits.
+
+The budget excludes later edits, search results, incoming queues and other UI storage.
+Allow additional heap for these and for other open tabs.
+
 ## Issue tracking
 
 We have been using Jira in the past:
