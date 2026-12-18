@@ -26,6 +26,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import javax.swing.SwingUtilities;
 import org.apache.log4j.chainsaw.logevents.ChainsawLoggingEvent;
 import org.apache.log4j.xml.XMLDecoder;
@@ -37,6 +38,9 @@ public final class TextLogReceiver extends ChainsawReceiverSkeleton {
     private final boolean xmlSnapshot;
     private final ProcessBuilder command;
     private final Consumer<String> status;
+    private final Function<String, ProcessBuilder> journalCommand;
+    private volatile String cursor;
+    private volatile String lastReceipt = "";
     private volatile Thread worker;
     private Process process;
     private volatile String streamStatus = "";
@@ -47,6 +51,7 @@ public final class TextLogReceiver extends ChainsawReceiverSkeleton {
         this.xmlSnapshot = name.endsWith(".xml") || name.endsWith(".zip");
         this.follow = follow && !xmlSnapshot;
         this.command = null;
+        this.journalCommand = null;
         this.status = status;
         setName(file.getFileName().toString());
     }
@@ -57,6 +62,14 @@ public final class TextLogReceiver extends ChainsawReceiverSkeleton {
 
     public static TextLogReceiver ssh(String host, String command, Path identity, Consumer<String> status) {
         return new TextLogReceiver("SSH " + host, sshCommand(host, command, identity), status);
+    }
+
+    public static TextLogReceiver journal(String host, String command, Path identity, Consumer<String> status) {
+        return new TextLogReceiver(
+                "SSH " + host,
+                sshCommand(host, command, identity),
+                status,
+                remote -> sshCommand(host, remote, identity));
     }
 
     static ProcessBuilder sshCommand(String host, String command) {
@@ -88,6 +101,8 @@ public final class TextLogReceiver extends ChainsawReceiverSkeleton {
                 "-o",
                 "BatchMode=yes",
                 "-o",
+                "ConnectTimeout=15",
+                "-o",
                 "StrictHostKeyChecking=yes",
                 "-o",
                 "ClearAllForwardings=yes",
@@ -110,6 +125,15 @@ public final class TextLogReceiver extends ChainsawReceiverSkeleton {
     }
 
     TextLogReceiver(String name, ProcessBuilder command, Consumer<String> status) {
+        this(name, command, status, null);
+    }
+
+    TextLogReceiver(
+            String name,
+            ProcessBuilder command,
+            Consumer<String> status,
+            Function<String, ProcessBuilder> journalCommand) {
+        this.journalCommand = journalCommand;
         this.file = null;
         this.xmlSnapshot = false;
         this.follow = false;
@@ -144,7 +168,7 @@ public final class TextLogReceiver extends ChainsawReceiverSkeleton {
     }
 
     public String getStreamStatus() {
-        return streamStatus;
+        return streamStatus + lastReceipt;
     }
 
     public boolean isRunning() {
@@ -161,7 +185,7 @@ public final class TextLogReceiver extends ChainsawReceiverSkeleton {
             return;
         }
         if (command != null) {
-            streamStatus = "SSH running";
+            streamStatus = isJournal() ? "SSH connecting" : "SSH running";
         }
         worker = new Thread(this::read, "Chainsaw text reader");
         worker.setDaemon(true);
@@ -211,14 +235,19 @@ public final class TextLogReceiver extends ChainsawReceiverSkeleton {
                     }
                 } while (follow);
                 lines.finish();
+            } else if (isJournal()) {
+                followJournal();
             } else {
-                readCommand(lines);
+                int exit = readCommand(lines, command);
+                if (exit != 0) {
+                    throw new IOException("SSH exited with status " + exit + ". Check the host, key and command.");
+                }
             }
             completed = true;
             result = "Finished reading " + getName();
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-        } catch (IOException e) {
+        } catch (IOException | IllegalArgumentException e) {
             result = "Cannot read " + getName() + ". " + e.getMessage();
         } finally {
             synchronized (this) {
@@ -234,15 +263,75 @@ public final class TextLogReceiver extends ChainsawReceiverSkeleton {
         }
     }
 
-    private void readCommand(Lines lines) throws IOException, InterruptedException {
-        if (worker != Thread.currentThread()) {
-            return;
+    public boolean isJournal() {
+        return journalCommand != null;
+    }
+
+    public synchronized void reconnect() {
+        if (isJournal()) {
+            shutdown();
+            start();
         }
-        Process child = command.redirectError(ProcessBuilder.Redirect.INHERIT).start();
+    }
+
+    static int retrySeconds(int attempt) {
+        return Math.min(60, 1 << Math.min(6, attempt - 1));
+    }
+
+    private static final java.util.regex.Pattern CURSOR = java.util.regex.Pattern.compile("[a-zA-Z0-9_=;:.-]{1,2048}");
+
+    static String resumeCommand(String original, String cursor) {
+        if (!CURSOR.matcher(cursor).matches() || !original.contains(" -n 100 ")) {
+            throw new IllegalArgumentException("Invalid journal cursor or command.");
+        }
+        return original.replace(" -n 100 ", " --no-tail --after-cursor='" + cursor + "' ");
+    }
+
+    private synchronized void journalStatus(String state) {
+        if (worker == Thread.currentThread()) {
+            streamStatus = state;
+            status.accept(getStreamStatus());
+        }
+    }
+
+    private void followJournal() throws InterruptedException, IOException {
+        int attempt = 0;
+        while (worker == Thread.currentThread()) {
+            String before = cursor;
+            List<String> args = command.command();
+            String original = args.get(args.size() - 1);
+            ProcessBuilder next = journalCommand.apply(before == null ? original : resumeCommand(original, before));
+            journalStatus(attempt == 0 ? "SSH connecting" : "SSH connecting · retry " + attempt);
+            int exit;
+            try {
+                exit = readCommand(new Lines(), next);
+            } catch (IOException ex) {
+                if (Thread.currentThread().isInterrupted()) {
+                    throw new InterruptedException();
+                }
+                exit = 255;
+            }
+            if (exit != 0 && exit != 255) {
+                throw new IOException("Journal command exited with status " + exit + ".");
+            }
+            if (!java.util.Objects.equals(before, cursor)) {
+                attempt = 0;
+            }
+            int seconds = retrySeconds(++attempt);
+            journalStatus("SSH disconnected · retry " + attempt + " in " + seconds + "s");
+            Thread.sleep(seconds * 1000L);
+        }
+    }
+
+    private int readCommand(Lines lines, ProcessBuilder builder) throws IOException, InterruptedException {
+        if (worker != Thread.currentThread()) {
+            throw new InterruptedException();
+        }
+        Process child = builder.redirectError(ProcessBuilder.Redirect.INHERIT).start();
         try {
             synchronized (this) {
                 if (worker != Thread.currentThread()) {
-                    return;
+                    throw new InterruptedException();
                 }
                 process = child;
             }
@@ -263,11 +352,10 @@ public final class TextLogReceiver extends ChainsawReceiverSkeleton {
                     }
                 }
             }
-            lines.finish();
-            int exit = child.waitFor();
-            if (exit != 0) {
-                throw new IOException("SSH exited with status " + exit + ". Check the host, key and command.");
+            if (!isJournal()) {
+                lines.finish();
             }
+            return child.waitFor();
         } finally {
             if (child.isAlive()) {
                 child.destroyForcibly();
@@ -281,6 +369,7 @@ public final class TextLogReceiver extends ChainsawReceiverSkeleton {
         private final List<ChainsawLoggingEvent> events = new ArrayList<>();
         private final TextLogParser parser = new TextLogParser("No logger");
         private boolean receivedLine;
+        private String batchCursor;
         private final Thread owner = Thread.currentThread();
 
         void accept(byte[] bytes, int count) throws IOException, InterruptedException {
@@ -324,6 +413,13 @@ public final class TextLogReceiver extends ChainsawReceiverSkeleton {
             }
             receivedLine = true;
             parser.accept(message, events);
+            if (isJournal()) {
+                if (parser.journalCursor == null
+                        || !CURSOR.matcher(parser.journalCursor).matches()) {
+                    throw new IllegalArgumentException("Missing or invalid journal cursor.");
+                }
+                batchCursor = parser.journalCursor;
+            }
             if (events.size() >= 256) {
                 flush();
             }
@@ -340,6 +436,16 @@ public final class TextLogReceiver extends ChainsawReceiverSkeleton {
                 SwingUtilities.invokeAndWait(() -> {
                     if (worker == owner && !getPaused()) {
                         deliverBatch(batch);
+                        if (isJournal() && worker == owner) {
+                            cursor = batchCursor;
+                            String receipt = " · last received "
+                                    + java.time.LocalTime.now().withNano(0);
+                            if (!receipt.equals(lastReceipt) || !"SSH running".equals(streamStatus)) {
+                                lastReceipt = receipt;
+                                streamStatus = "SSH running";
+                                status.accept(getStreamStatus());
+                            }
+                        }
                     }
                 });
             } catch (InvocationTargetException e) {
