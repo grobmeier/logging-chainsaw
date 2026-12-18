@@ -16,6 +16,7 @@
  */
 package org.apache.log4j.chainsaw;
 
+import com.formdev.flatlaf.FlatLaf;
 import java.awt.*;
 import java.text.DateFormat;
 import java.text.SimpleDateFormat;
@@ -439,12 +440,24 @@ public class TableColorizingRenderer extends DefaultTableCellRenderer {
          * Colourize background based on row striping if the event still has default foreground and background color
          */
         if (background.equals(ChainsawConstants.COLOR_DEFAULT_BACKGROUND)
-                && foreground.equals(ChainsawConstants.COLOR_DEFAULT_FOREGROUND)
-                && (row % 2) != 0) {
-            background = configuration.get(
-                    Color.class, "alternatingColorBackground", ChainsawConstants.COLOR_ODD_ROW_BACKGROUND);
-            foreground = configuration.get(
-                    Color.class, "alternatingColorForeground", ChainsawConstants.COLOR_ODD_ROW_FOREGROUND);
+                && foreground.equals(ChainsawConstants.COLOR_DEFAULT_FOREGROUND)) {
+            boolean dark = FlatLaf.isLafDark();
+            if (dark && isSelected) {
+                background = table.getSelectionBackground();
+                foreground = table.getSelectionForeground();
+            } else if (row % 2 != 0) {
+                background = configuration.get(
+                        Color.class,
+                        "alternatingColorBackground",
+                        dark ? UIManager.getColor("Panel.background") : ChainsawConstants.COLOR_ODD_ROW_BACKGROUND);
+                foreground = configuration.get(
+                        Color.class,
+                        "alternatingColorForeground",
+                        dark ? table.getForeground() : ChainsawConstants.COLOR_ODD_ROW_FOREGROUND);
+            } else if (dark) {
+                background = table.getBackground();
+                foreground = table.getForeground();
+            }
         }
 
         component.setBackground(background);

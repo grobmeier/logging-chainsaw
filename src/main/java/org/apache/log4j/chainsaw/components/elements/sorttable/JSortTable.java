@@ -16,7 +16,6 @@
  */
 package org.apache.log4j.chainsaw.components.elements.sorttable;
 
-import java.awt.Color;
 import java.awt.event.InputEvent;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseListener;
@@ -101,7 +100,6 @@ public class JSortTable extends JTable implements MouseListener {
 
     protected void initSortHeader() {
         JTableHeader header = getTableHeader();
-        header.setBackground(Color.WHITE);
         header.setDefaultRenderer(new SortHeaderRenderer());
         header.addMouseListener(this);
     }

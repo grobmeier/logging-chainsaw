@@ -16,6 +16,7 @@
  */
 package org.apache.log4j.chainsaw.color;
 
+import com.formdev.flatlaf.FlatLaf;
 import java.awt.*;
 import java.beans.PropertyChangeListener;
 import java.beans.PropertyChangeSupport;
@@ -57,14 +58,27 @@ public class RuleColorizer implements Colorizer {
     public static List<ColorRule> defaultRules() {
         List<ColorRule> rulesList = new ArrayList<>();
 
+        boolean dark = FlatLaf.isLafDark();
+        Color foreground = dark ? Color.WHITE : Color.BLACK;
         String expression = DEFAULT_FATAL_ERROR_EXCEPTION_EXPRESSION;
         rulesList.add(new ColorRule(
-                expression, ExpressionRule.getRule(expression), FATAL_OR_ERROR_DEFAULT_COLOR, Color.black));
+                expression,
+                ExpressionRule.getRule(expression),
+                dark ? new Color(0x682F39) : FATAL_OR_ERROR_DEFAULT_COLOR,
+                foreground));
         expression = DEFAULT_WARN_EXPRESSION;
-        rulesList.add(new ColorRule(expression, ExpressionRule.getRule(expression), WARN_DEFAULT_COLOR, Color.black));
+        rulesList.add(new ColorRule(
+                expression,
+                ExpressionRule.getRule(expression),
+                dark ? new Color(0x594319) : WARN_DEFAULT_COLOR,
+                foreground));
 
         expression = DEFAULT_MARKER_EXPRESSION;
-        rulesList.add(new ColorRule(expression, ExpressionRule.getRule(expression), MARKER_DEFAULT_COLOR, Color.black));
+        rulesList.add(new ColorRule(
+                expression,
+                ExpressionRule.getRule(expression),
+                dark ? new Color(0x24513F) : MARKER_DEFAULT_COLOR,
+                foreground));
 
         return rulesList;
     }
