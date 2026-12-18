@@ -178,6 +178,7 @@ public class ChainsawCyclicBufferTableModel extends AbstractTableModel
                 } else if (previousSize < newSize) {
                     // more now..update and insert difference
                     if (previousSize > 0) {
+            if (sortEnabled) sortVisibleRows();
                         fireTableRowsUpdated(0, previousSize - 1);
                     }
                     fireTableRowsInserted(Math.max(0, previousSize), newSize - 1);
@@ -314,15 +315,7 @@ public class ChainsawCyclicBufferTableModel extends AbstractTableModel
             filteredListSize = filteredList.size();
             sort = (sortEnabled && filteredListSize > 0);
             if (sort) {
-                // reset display (used to ensure row height is updated)
-                LoggingEventWrapper lastEvent = null;
-                for (LoggingEventWrapper e : filteredList) {
-                    e.setDisplayed(true);
-                    updateEventMillisDelta(e, lastEvent);
-                    lastEvent = e;
-                }
-                filteredList.sort(new ColumnComparator(
-                        getColumnName(currentSortColumn), currentSortColumn, currentSortAscending));
+                sortVisibleRows();
             }
         }
         if (sort) {
@@ -346,6 +339,17 @@ public class ChainsawCyclicBufferTableModel extends AbstractTableModel
 
     /* (non-Javadoc)
      * @see org.apache.log4j.chainsaw.EventContainer#clear()
+    private void sortVisibleRows() {
+        filteredList.sort(
+                new ColumnComparator(getColumnName(currentSortColumn), currentSortColumn, currentSortAscending));
+        LoggingEventWrapper previous = null;
+        for (LoggingEventWrapper row : filteredList) {
+            row.setDisplayed(true);
+            updateEventMillisDelta(row, previous);
+            previous = row;
+        }
+    }
+
      */
     @Override
     public void clearModel() {
