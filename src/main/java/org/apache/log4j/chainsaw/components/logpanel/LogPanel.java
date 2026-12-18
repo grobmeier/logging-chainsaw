@@ -127,10 +127,10 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
     private TableColorizingRenderer renderer = null;
     private ChainsawCyclicBufferTableModel tableModel = null;
     private final JEditorPane detail;
-    private final JSplitPane lowerPanel;
+    private final LogSplitPane lowerPanel;
     private final DetailPaneUpdater detailPaneUpdater;
     private final JPanel detailPanel = new JPanel(new BorderLayout());
-    private final JSplitPane nameTreeAndMainPanelSplit;
+    private final LogSplitPane nameTreeAndMainPanelSplit;
     private final LoggerNameTreePanel logTreePanel;
     private final LogPanelPreferenceModel logPanelPreferenceModel;
     private final ApplicationPreferenceModel applicationPreferenceModel;
@@ -1118,14 +1118,16 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
 
         detailPanel.add(detailToolbar, BorderLayout.NORTH);
 
-        lowerPanel = new JSplitPane(JSplitPane.VERTICAL_SPLIT, eventsAndStatusPanel, detailPanel);
+        lowerPanel = new LogSplitPane(
+                JSplitPane.VERTICAL_SPLIT,
+                eventsAndStatusPanel,
+                detailPanel,
+                logPanelPreferenceModel.detailHeight(),
+                logPanelPreferenceModel.legacyDetailLocation());
 
         dividerSize = lowerPanel.getDividerSize();
-        lowerPanel.setDividerLocation(logPanelPreferenceModel.getLowerPanelDividerLocation());
 
-        lowerPanel.setResizeWeight(1.0);
         lowerPanel.setBorder(null);
-        lowerPanel.setContinuousLayout(true);
 
         JPopupMenu editDetailPopupMenu = new JPopupMenu();
 
@@ -1172,9 +1174,8 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
         /*
          * Logger tree splitpane definition
          */
-        nameTreeAndMainPanelSplit = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, logTreePanel, lowerPanel);
-        nameTreeAndMainPanelSplit.setDividerLocation(-1);
-        nameTreeAndMainPanelSplit.setContinuousLayout(true);
+        nameTreeAndMainPanelSplit = new LogSplitPane(
+                JSplitPane.HORIZONTAL_SPLIT, logTreePanel, lowerPanel, logPanelPreferenceModel.loggerWidth(), -1);
 
         add(nameTreeAndMainPanelSplit, BorderLayout.CENTER);
 
@@ -1597,13 +1598,8 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
     }
 
     public void saveSettings() {
-        if (isDetailVisible()) {
-            logPanelPreferenceModel.setLowerPanelDividerLocation(lowerPanel.getDividerLocation());
-        }
+        logPanelPreferenceModel.savePaneSizes(lowerPanel.manualSize(), nameTreeAndMainPanelSplit.manualSize());
         logPanelPreferenceModel.setDetailPaneVisible(isDetailVisible());
-        if (isLogTreeVisible()) {
-            logPanelPreferenceModel.setLogTreeDividerLocation(nameTreeAndMainPanelSplit.getDividerLocation());
-        }
         logPanelPreferenceModel.setLogTreePanelVisible(isLogTreeVisible());
     }
 
@@ -1915,8 +1911,6 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
         boolean isCyclic = logPanelPreferenceModel.isCyclic();
         tableModel.setCyclic(isCyclic);
         searchModel.setCyclic(isCyclic);
-        lowerPanel.setDividerLocation(logPanelPreferenceModel.getLowerPanelDividerLocation());
-        nameTreeAndMainPanelSplit.setDividerLocation(logPanelPreferenceModel.getLogTreeDividerLocation());
         detailLayout.setConversionPattern(logPanelPreferenceModel.getConversionPattern());
         undockedFrame.setLocation(0, 0);
         undockedFrame.setSize(new Dimension(1024, 768));
@@ -2379,11 +2373,9 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
      */
     private void showDetailPane() {
         lowerPanel.setDividerSize(dividerSize);
-        lowerPanel.setDividerLocation(logPanelPreferenceModel.getLowerPanelDividerLocation());
         detailPanel.setVisible(true);
         detailPanel.repaint();
         lowerPanel.repaint();
-        logPanelPreferenceModel.setLowerPanelDividerLocation(lowerPanel.getDividerLocation());
     }
 
     /**
@@ -2403,10 +2395,8 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
      */
     private void showLogTreePanel() {
         nameTreeAndMainPanelSplit.setDividerSize(dividerSize);
-        nameTreeAndMainPanelSplit.setDividerLocation(logPanelPreferenceModel.getLogTreeDividerLocation());
         logTreePanel.setVisible(true);
         nameTreeAndMainPanelSplit.repaint();
-        logPanelPreferenceModel.setLogTreeDividerLocation(nameTreeAndMainPanelSplit.getDividerLocation());
     }
 
     /**
