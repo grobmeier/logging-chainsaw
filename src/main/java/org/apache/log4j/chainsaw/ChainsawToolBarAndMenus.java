@@ -23,14 +23,13 @@ import java.awt.event.KeyEvent;
 import javax.swing.*;
 import javax.swing.event.ChangeEvent;
 import javax.swing.event.ChangeListener;
-import org.apache.log4j.chainsaw.components.elements.SmallButton;
-import org.apache.log4j.chainsaw.components.elements.SmallToggleButton;
 import org.apache.log4j.chainsaw.components.logpanel.LogPanel;
 import org.apache.log4j.chainsaw.file.FileMenu;
 import org.apache.log4j.chainsaw.file.JournalBookmarksMenu;
 import org.apache.log4j.chainsaw.filter.FilterModel;
 import org.apache.log4j.chainsaw.help.HelpManager;
 import org.apache.log4j.chainsaw.icons.ChainsawIcons;
+import org.apache.log4j.chainsaw.icons.ToolbarIcon;
 import org.apache.log4j.chainsaw.logui.LogUI;
 import org.apache.log4j.chainsaw.osx.OSXIntegration;
 
@@ -41,7 +40,7 @@ import org.apache.log4j.chainsaw.osx.OSXIntegration;
  * @author Scott Deboy &lt;sdeboy@apache.org&gt;
  */
 public class ChainsawToolBarAndMenus implements ChangeListener {
-    private final SmallToggleButton showReceiversButton;
+    private final JToggleButton showReceiversButton;
     private final Action changeModelAction;
     private final Action clearAction;
     private final Action toggleWelcomeVisibleAction;
@@ -75,12 +74,12 @@ public class ChainsawToolBarAndMenus implements ChangeListener {
     private final JToolBar toolbar;
     private final JLabel streamStatus = new JLabel();
     private final LogUI logui;
-    private final SmallButton clearButton = new SmallButton();
-    private final SmallToggleButton detailPaneButton = new SmallToggleButton();
-    private final SmallToggleButton logTreePaneButton = new SmallToggleButton();
-    private final SmallToggleButton scrollToBottomButton = new SmallToggleButton();
-    private final SmallToggleButton pauseButton = new SmallToggleButton();
-    private final SmallToggleButton toggleCyclicButton = new SmallToggleButton();
+    private final JButton clearButton = new JButton();
+    private final JToggleButton detailPaneButton = new JToggleButton();
+    private final JToggleButton logTreePaneButton = new JToggleButton();
+    private final JToggleButton scrollToBottomButton = new JToggleButton();
+    private final JToggleButton pauseButton = new JToggleButton();
+    private final JToggleButton toggleCyclicButton = new JToggleButton();
     private final Action[] logPanelSpecificActions;
     private final JMenu activeTabMenu = new JMenu("Current tab");
     private final ApplicationPreferenceModel applicationPreferenceModel;
@@ -110,7 +109,7 @@ public class ChainsawToolBarAndMenus implements ChangeListener {
         clearAction = createClearAction();
         undockAction = createUndockAction();
         Action showReceiversAction = createShowReceiversAction();
-        showReceiversButton = new SmallToggleButton(showReceiversAction);
+        showReceiversButton = new JToggleButton(showReceiversAction);
 
         toggleDetailPaneAction = createToggleDetailPaneAction();
         createMenuBar();
@@ -633,33 +632,21 @@ public class ChainsawToolBarAndMenus implements ChangeListener {
     }
 
     private void createToolbar() {
-        Insets buttonMargins = new Insets(1, 1, 1, 1);
-
-        FileMenu menu = (FileMenu) menuBar.getMenu(0);
-
-        JButton fileOpenButton = new SmallButton(menu.getLog4JFileOpenAction());
-        fileOpenButton.setMargin(buttonMargins);
-
-        JButton stopButton = new SmallButton(menu.getStopAction());
-        stopButton.setMargin(buttonMargins);
-
-        fileOpenButton.setText("");
-        stopButton.setText("");
-
+        JButton fileOpenButton = new JButton(fileMenu.getLog4JFileOpenAction());
+        JButton stopButton = new JButton(fileMenu.getStopAction());
+        ToolbarIcon.OPEN.install(fileOpenButton);
+        ToolbarIcon.STOP.install(stopButton);
         toolbar.add(fileOpenButton);
         toolbar.add(stopButton);
         toolbar.addSeparator();
 
         pauseButton.setAction(pauseAction);
-        pauseButton.setText("");
 
         pauseButton.getActionMap().put(pauseAction.getValue(Action.NAME), pauseAction);
 
         toggleCyclicButton.setAction(changeModelAction);
-        toggleCyclicButton.setText(null);
 
         detailPaneButton.setAction(toggleDetailPaneAction);
-        detailPaneButton.setText(null);
         detailPaneButton.getActionMap().put(toggleDetailPaneAction.getValue(Action.NAME), toggleDetailPaneAction);
         detailPaneButton
                 .getInputMap(JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT)
@@ -676,7 +663,6 @@ public class ChainsawToolBarAndMenus implements ChangeListener {
                         KeyStroke.getKeyStroke(
                                 KeyEvent.VK_T, Toolkit.getDefaultToolkit().getMenuShortcutKeyMask()),
                         toggleLogTreeAction.getValue(Action.NAME));
-        logTreePaneButton.setText(null);
 
         scrollToBottomButton.setAction(toggleScrollToBottomAction);
         scrollToBottomButton
@@ -688,12 +674,17 @@ public class ChainsawToolBarAndMenus implements ChangeListener {
                         KeyStroke.getKeyStroke(
                                 KeyEvent.VK_B, Toolkit.getDefaultToolkit().getMenuShortcutKeyMask()),
                         toggleScrollToBottomAction.getValue(Action.NAME));
-        scrollToBottomButton.setText(null);
 
-        SmallButton prefsButton = new SmallButton(showPreferencesAction);
-        SmallButton undockButton = new SmallButton(undockAction);
-        undockButton.setText("");
+        JButton prefsButton = new JButton(showPreferencesAction);
+        JButton undockButton = new JButton(undockAction);
 
+        ToolbarIcon.UNDOCK.install(undockButton);
+        ToolbarIcon.PAUSE.install(pauseButton);
+        ToolbarIcon.CYCLIC.install(toggleCyclicButton);
+        ToolbarIcon.DETAILS.install(detailPaneButton);
+        ToolbarIcon.TREE.install(logTreePaneButton);
+        ToolbarIcon.BOTTOM.install(scrollToBottomButton);
+        ToolbarIcon.PREFERENCES.install(prefsButton);
         toolbar.add(undockButton);
         toolbar.add(pauseButton);
         toolbar.add(toggleCyclicButton);
@@ -706,16 +697,16 @@ public class ChainsawToolBarAndMenus implements ChangeListener {
 
         toolbar.add(clearButton);
         clearButton.setAction(clearAction);
-        clearButton.setText("");
+        ToolbarIcon.CLEAR.install(clearButton);
         toolbar.addSeparator();
 
-        showReceiversButton.setText(null);
+        ToolbarIcon.RECEIVERS.install(showReceiversButton);
         toolbar.add(showReceiversButton);
 
         toolbar.add(Box.createHorizontalGlue());
         toolbar.add(streamStatus);
 
-        toolbar.setMargin(buttonMargins);
+        toolbar.setMargin(new Insets(2, 4, 2, 4));
         toolbar.setFloatable(false);
     }
 
