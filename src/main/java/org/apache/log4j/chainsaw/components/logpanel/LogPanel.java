@@ -143,7 +143,12 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
     private final EventDetailLayout detailLayout = new EventDetailLayout();
     private Point currentPoint;
     private JTable currentTable;
-    private Rule findRule;
+    private final PanelSearch search = new PanelSearch();
+    private PanelSearch.Query findRule;
+    private PanelSearch.Query refineRule;
+    private PanelSearch.Query requestedFind;
+    private PanelSearch.Query requestedRefine;
+    private int navigation;
     private String currentFindRuleText;
     private Rule findMarkerRule;
     private final int dividerSize;
@@ -1308,8 +1313,7 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
 
             public void actionPerformed(ActionEvent e) {
                 filterText.setText(null);
-                tableRuleMediator.setFilterRule(null);
-                searchRuleMediator.setFilterRule(null);
+                requestRefine(null);
             }
         }
 
@@ -2245,65 +2249,73 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
     }
 
     public void updateFindRule(String ruleText) {
-        if ((ruleText == null) || (ruleText.trim().isEmpty())) {
-            findRule = null;
-            tableModel.updateEventsWithFindRule(null);
-            currentColorizer.setFindRule(null);
-            tableRuleMediator.setFindRule(null);
-            searchRuleMediator.setFindRule(null);
-            // reset background color in case we were previously an invalid expression
-            findCombo.setBackground(UIManager.getColor("TextField.background"));
-            findCombo.setToolTipText(
+        updateFindRule(ruleText, 0);
+    }
+
+    private void updateFindRule(String ruleText, int direction) {
+        navigation = direction;
+        if (ruleText != null && ruleText.equals(currentFindRuleText)) {
+            if (findRule == requestedFind) navigate();
+            return;
+        }
+        JTextField editor = (JTextField) findCombo.getEditor().getEditorComponent();
+        currentFindRuleText = null;
+        requestedFind = null;
+        try {
+            if (ruleText != null && !ruleText.isBlank()) {
+                logPanelPreferenceModel.setScrollToBottom(false);
+                requestedFind = new PanelSearch.Query(ExpressionRule.getRule(ruleText));
+                currentFindRuleText = ruleText;
+            }
+            editor.setBackground(UIManager.getColor("TextField.background"));
+            editor.setToolTipText(
                     "Enter an expression - right click or ctrl-space for menu - press enter to add to list");
-            currentSearchMatchCount = 0;
-            currentFindRuleText = null;
-            statusBar.setSearchMatchCount(currentSearchMatchCount, getIdentifier());
-            // if the preference to show search results is enabled, the find rule is now null - hide search results
-            if (isSearchResultsVisible()) {
-                hideSearchResults();
-            }
+        } catch (IllegalArgumentException ex) {
+            editor.setToolTipText(ex.getMessage());
+            editor.setBackground(ChainsawConstants.INVALID_EXPRESSION_BACKGROUND);
+        }
+        prepareSearch();
+    }
+
+    private void requestRefine(PanelSearch.Query query) {
+        requestedRefine = query;
+        prepareSearch();
+    }
+
+    private void prepareSearch() {
+        search.cancel();
+        if (requestedFind == findRule && requestedRefine == refineRule) {
+            navigate();
+            return;
+        }
+        if (requestedFind == null && requestedRefine == null) {
+            publishSearch();
         } else {
-            // only turn off scrolltobottom when finding something (find not empty)
-            logPanelPreferenceModel.setScrollToBottom(false);
-            if (ruleText.equals(currentFindRuleText)) {
-                // don't update events if rule hasn't changed (we're finding next/previous)
-                return;
-            }
-            currentFindRuleText = ruleText;
-            try {
-                final JTextField findText = (JTextField) findCombo.getEditor().getEditorComponent();
-                findText.setToolTipText(
-                        "Enter an expression - right click or ctrl-space for menu - press enter to add to list");
-                findRule = ExpressionRule.getRule(ruleText);
-                currentSearchMatchCount = tableModel.updateEventsWithFindRule(findRule);
-                searchModel.updateEventsWithFindRule(findRule);
-                currentColorizer.setFindRule(findRule);
-                tableRuleMediator.setFindRule(findRule);
-                searchRuleMediator.setFindRule(findRule);
-                // valid expression, reset background color in case we were previously an invalid expression
-                findText.setBackground(UIManager.getColor("TextField.background"));
-                statusBar.setSearchMatchCount(currentSearchMatchCount, getIdentifier());
-                if (isSearchResultsVisible()) {
-                    showSearchResults();
-                }
-            } catch (IllegalArgumentException re) {
-                findRule = null;
-                final JTextField findText = (JTextField) findCombo.getEditor().getEditorComponent();
-                findText.setToolTipText(re.getMessage());
-                findText.setBackground(ChainsawConstants.INVALID_EXPRESSION_BACKGROUND);
-                currentColorizer.setFindRule(null);
-                tableRuleMediator.setFindRule(null);
-                searchRuleMediator.setFindRule(null);
-                tableModel.updateEventsWithFindRule(null);
-                searchModel.updateEventsWithFindRule(null);
-                currentSearchMatchCount = 0;
-                statusBar.setSearchMatchCount(currentSearchMatchCount, getIdentifier());
-                // if the preference to show search results is enabled, the find rule is now null - hide search results
-                if (isSearchResultsVisible()) {
-                    hideSearchResults();
-                }
+            search.start(tableModel.getAllEvents(), requestedFind, requestedRefine, this::publishSearch);
+        }
+    }
+
+    private void publishSearch() {
+        if (findRule != requestedFind) {
+            findRule = requestedFind;
+            tableModel.updateEventsWithFindRule(findRule);
+            searchModel.updateEventsWithFindRule(findRule);
+            currentColorizer.setFindRule(findRule);
+            tableRuleMediator.setFindRule(findRule);
+            searchRuleMediator.setFindRule(findRule);
+            if (isSearchResultsVisible()) {
+                if (findRule == null) hideSearchResults();
+                else showSearchResults();
             }
         }
+        if (refineRule != requestedRefine) {
+            refineRule = requestedRefine;
+            tableRuleMediator.setFilterRule(refineRule);
+            searchRuleMediator.setFilterRule(refineRule);
+        }
+        currentSearchMatchCount = findRule == null ? 0 : tableModel.getSearchMatchCount();
+        statusBar.setSearchMatchCount(currentSearchMatchCount, getIdentifier());
+        navigate();
     }
 
     private void hideSearchResults() {
@@ -2625,68 +2637,28 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
      * visible
      */
     public void findNext() {
-        Object item = findCombo.getSelectedItem();
-        updateFindRule(item == null ? null : item.toString());
-
-        if (findRule != null) {
-            EventQueue.invokeLater(() -> {
-                final JTextField findText = (JTextField) findCombo.getEditor().getEditorComponent();
-                try {
-                    int filteredEventsSize = getFilteredEvents().size();
-                    int startRow = table.getSelectedRow() + 1;
-                    if (startRow > filteredEventsSize - 1) {
-                        startRow = 0;
-                    }
-                    // no selected row would return -1, so we'd start at row zero
-                    final int nextRow = tableModel.locate(findRule, startRow, true);
-
-                    if (nextRow > -1) {
-                        table.scrollToRow(nextRow);
-                        findText.setToolTipText(
-                                "Enter an expression - right click or ctrl-space for menu - press enter to add to list");
-                    }
-                    findText.setBackground(UIManager.getColor("TextField.background"));
-                } catch (IllegalArgumentException iae) {
-                    findText.setToolTipText(iae.getMessage());
-                    findText.setBackground(ChainsawConstants.INVALID_EXPRESSION_BACKGROUND);
-                    currentColorizer.setFindRule(null);
-                    tableRuleMediator.setFindRule(null);
-                    searchRuleMediator.setFindRule(null);
-                }
-            });
-        }
+        updateFindRule(getFindText(), 1);
     }
 
-    /**
-     * Finds the previous row matching the current find rule, and ensures it is made
-     * visible
-     */
     public void findPrevious() {
-        Object item = findCombo.getSelectedItem();
-        updateFindRule(item == null ? null : item.toString());
+        updateFindRule(getFindText(), -1);
+    }
 
-        if (findRule != null) {
-            EventQueue.invokeLater(() -> {
-                final JTextField findText = (JTextField) findCombo.getEditor().getEditorComponent();
-                try {
-                    int startRow = table.getSelectedRow() - 1;
-                    int filteredEventsSize = getFilteredEvents().size();
-                    if (startRow < 0) {
-                        startRow = filteredEventsSize - 1;
-                    }
-                    final int previousRow = tableModel.locate(findRule, startRow, false);
+    private void navigate() {
+        int direction = navigation;
+        navigation = 0;
+        if (direction == 0 || findRule == null) return;
 
-                    if (previousRow > -1) {
-                        table.scrollToRow(previousRow);
-                        findCombo.setToolTipText(
-                                "Enter an expression - right click or ctrl-space for menu - press enter to add to list");
-                    }
-                    findText.setBackground(UIManager.getColor("TextField.background"));
-                } catch (IllegalArgumentException iae) {
-                    findText.setToolTipText(iae.getMessage());
-                    findText.setBackground(ChainsawConstants.INVALID_EXPRESSION_BACKGROUND);
-                }
-            });
+        // Search flags already include the current rule. Avoid another full message scan.
+        List<LoggingEventWrapper> rows = getFilteredEvents();
+        int row = table.getSelectedRow();
+        if (row < 0 && direction < 0) row = 0;
+        for (int i = 0; i < rows.size(); i++) {
+            row = Math.floorMod(row + direction, rows.size());
+            if (rows.get(row).isSearchMatch()) {
+                table.scrollToRow(row);
+                return;
+            }
         }
     }
 
@@ -2987,126 +2959,45 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
         });
     }
 
-    /**
-     * This class receives notification when the Refine focus or find field is
-     * updated, where a background thread periodically wakes up and checks if
-     * they have stopped typing yet. This ensures that the filtering of the
-     * model is not done for every single character typed.
-     *
-     * @author Paul Smith psmith
-     */
     private final class DelayedTextDocumentListener implements DocumentListener {
-        private static final long CHECK_PERIOD = 1000;
         private final JTextField textField;
-        private long lastTimeStamp = System.currentTimeMillis();
-        private final Thread delayThread;
         private final String defaultToolTip;
-        private String lastText = "";
+        private final javax.swing.Timer timer = new javax.swing.Timer(200, event -> setFilter());
 
-        private DelayedTextDocumentListener(final JTextField textFeld) {
-            super();
-            this.textField = textFeld;
-            this.defaultToolTip = textFeld.getToolTipText();
-
-            this.delayThread = new Thread(() -> {
-                while (true) {
-                    try {
-                        Thread.sleep(CHECK_PERIOD);
-                    } catch (InterruptedException e) {
-                    }
-
-                    if ((System.currentTimeMillis() - lastTimeStamp) < CHECK_PERIOD) {
-                        // They typed something since the last check. we ignor
-                        // this for a sample period
-                        //                logger.debug("Typed something since the last check");
-                    } else if ((System.currentTimeMillis() - lastTimeStamp) < (2 * CHECK_PERIOD)) {
-                        // they stopped typing recently, but have stopped for at least
-                        // 1 sample period. lets apply the filter
-                        //                logger.debug("Typed something recently applying filter");
-                        if (!(textFeld.getText().trim().equals(lastText.trim()))) {
-                            lastText = textFeld.getText();
-                            EventQueue.invokeLater(DelayedTextDocumentListener.this::setFilter);
-                        }
-                    } else {
-                        // they stopped typing a while ago, let's forget about it
-                        //                logger.debug(
-                        //                  "They stoppped typing a while ago, assuming filter has been applied");
-                    }
-                }
-            });
-
-            delayThread.setPriority(Thread.MIN_PRIORITY);
-            delayThread.start();
+        DelayedTextDocumentListener(JTextField textField) {
+            this.textField = textField;
+            defaultToolTip = textField.getToolTipText();
+            timer.setRepeats(false);
         }
 
-        /**
-         * Update timestamp
-         *
-         * @param e
-         */
-        public void insertUpdate(DocumentEvent e) {
+        public void insertUpdate(DocumentEvent event) {
             notifyChange();
         }
 
-        /**
-         * Update timestamp
-         *
-         * @param e
-         */
-        public void removeUpdate(DocumentEvent e) {
+        public void removeUpdate(DocumentEvent event) {
             notifyChange();
         }
 
-        /**
-         * Update timestamp
-         *
-         * @param e
-         */
-        public void changedUpdate(DocumentEvent e) {
+        public void changedUpdate(DocumentEvent event) {
             notifyChange();
         }
 
-        /**
-         * Update timestamp
-         */
         private void notifyChange() {
-            this.lastTimeStamp = System.currentTimeMillis();
+            if (requestedRefine != refineRule) {
+                requestRefine(refineRule);
+            }
+            timer.restart();
         }
 
-        /**
-         * Update refinement rule based on the entered expression.
-         */
         private void setFilter() {
-            if (textField.getText().trim().isEmpty()) {
-                // reset background color in case we were previously an invalid expression
-                textField.setBackground(UIManager.getColor("TextField.background"));
-                tableRuleMediator.setFilterRule(null);
-                searchRuleMediator.setFilterRule(null);
+            String text = textField.getText();
+            try {
+                requestRefine(text.isBlank() ? null : new PanelSearch.Query(ExpressionRule.getRule(text)));
                 textField.setToolTipText(defaultToolTip);
-                if (findRule != null) {
-                    currentSearchMatchCount = tableModel.getSearchMatchCount();
-                    statusBar.setSearchMatchCount(currentSearchMatchCount, getIdentifier());
-                }
-            } else {
-                try {
-                    tableRuleMediator.setFilterRule(ExpressionRule.getRule(textField.getText()));
-                    searchRuleMediator.setFilterRule(ExpressionRule.getRule(textField.getText()));
-                    textField.setToolTipText(defaultToolTip);
-                    if (findRule != null) {
-                        currentSearchMatchCount = tableModel.getSearchMatchCount();
-                        statusBar.setSearchMatchCount(currentSearchMatchCount, getIdentifier());
-                    }
-                    // valid expression, reset background color in case we were previously an invalid expression
-                    textField.setBackground(UIManager.getColor("TextField.background"));
-                } catch (IllegalArgumentException iae) {
-                    // invalid expression, change background of the field
-                    textField.setToolTipText(iae.getMessage());
-                    textField.setBackground(ChainsawConstants.INVALID_EXPRESSION_BACKGROUND);
-                    if (findRule != null) {
-                        currentSearchMatchCount = tableModel.getSearchMatchCount();
-                        statusBar.setSearchMatchCount(currentSearchMatchCount, getIdentifier());
-                    }
-                }
+                textField.setBackground(UIManager.getColor("TextField.background"));
+            } catch (IllegalArgumentException ex) {
+                textField.setToolTipText(ex.getMessage());
+                textField.setBackground(ChainsawConstants.INVALID_EXPRESSION_BACKGROUND);
             }
         }
     }
