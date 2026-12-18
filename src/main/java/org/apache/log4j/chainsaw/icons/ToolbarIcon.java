@@ -22,6 +22,8 @@ import javax.swing.*;
 
 /** Main toolbar glyphs in logical pixels. Swing supplies the display scale. */
 public enum ToolbarIcon implements Icon {
+    FIND_PREVIOUS("Find previous"),
+    FIND_NEXT("Find next"),
     OPEN("Open and follow"),
     STOP("Stop reading"),
     UNDOCK("Undock tab"),
@@ -73,6 +75,12 @@ public enum ToolbarIcon implements Icon {
             g.setColor(component.getForeground());
             if (!component.isEnabled()) g.setComposite(AlphaComposite.SrcOver.derive(0.38f));
             switch (this) {
+                case FIND_PREVIOUS:
+                    line(g, 5, 12, 10, 7, 15, 12);
+                    break;
+                case FIND_NEXT:
+                    line(g, 5, 8, 10, 13, 15, 8);
+                    break;
                 case OPEN:
                     line(g, 2, 16, 2, 4, 8, 4, 10, 6, 16, 6, 16, 9);
                     line(g, 2, 16, 5, 9, 18, 9, 15, 16, 2, 16);

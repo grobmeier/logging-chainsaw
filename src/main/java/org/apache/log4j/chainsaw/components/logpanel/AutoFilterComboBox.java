@@ -58,6 +58,17 @@ public class AutoFilterComboBox extends JComboBox {
         return vector;
     }
 
+    boolean remembers(String expression) {
+        return allEntries.contains(expression);
+    }
+
+    void forget(String expression) {
+        // An expression can be hidden by the other editor's current filter.
+        if (allEntries.remove(expression)) {
+            model.removeElement(expression);
+        }
+    }
+
     void refilter() {
         // only refilter if we're not bypassing filtering AND the text has changed since the last call to refilter
         String textToMatch = getEditor().getItem().toString();

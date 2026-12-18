@@ -1627,82 +1627,7 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
          */
         JPanel upperPanel = new JPanel();
         upperPanel.setLayout(new BoxLayout(upperPanel, BoxLayout.X_AXIS));
-        upperPanel.setBorder(BorderFactory.createEmptyBorder(2, 5, 2, 0));
-
-        final JLabel filterLabel = new JLabel("Refine focus on: ");
-        filterLabel.setFont(filterLabel.getFont().deriveFont(Font.BOLD));
-
-        upperPanel.add(filterLabel);
-        upperPanel.add(Box.createHorizontalStrut(3));
-        upperPanel.add(filterCombo);
-        upperPanel.add(Box.createHorizontalStrut(3));
-
-        // Adding a button to clear filter expressions which are currently remembered by Chainsaw...
-        final JButton removeFilterButton = new JButton(" Remove ");
-
-        removeFilterButton.setToolTipText("Click here to remove the selected expression from the list");
-        removeFilterButton.addActionListener(new AbstractAction() {
-            public void actionPerformed(ActionEvent e) {
-                Object selectedItem = filterCombo.getSelectedItem();
-                if (e.getSource() == removeFilterButton
-                        && selectedItem != null
-                        && !selectedItem.toString().trim().isEmpty()) {
-                    // don't just remove the entry from the store, clear the field
-                    int index = filterCombo.getSelectedIndex();
-                    filterText.setText(null);
-                    filterCombo.setSelectedIndex(-1);
-                    filterCombo.removeItemAt(index);
-                    if (!(findCombo.getSelectedItem() != null
-                            && findCombo.getSelectedItem().equals(selectedItem))) {
-                        // now remove the entry from the other model
-                        ((AutoFilterComboBox.AutoFilterComboBoxModel) findCombo.getModel()).removeElement(selectedItem);
-                    }
-                }
-            }
-        });
-        upperPanel.add(removeFilterButton);
-        // add some space between refine focus and search sections of the panel
-        upperPanel.add(Box.createHorizontalStrut(25));
-
-        final JLabel findLabel = new JLabel("Find: ");
-        findLabel.setFont(filterLabel.getFont().deriveFont(Font.BOLD));
-
-        upperPanel.add(findLabel);
-        upperPanel.add(Box.createHorizontalStrut(3));
-
-        upperPanel.add(findCombo);
-        upperPanel.add(Box.createHorizontalStrut(3));
-
-        // add up & down search
-        upperPanel.add(ElementFactory.createFindNextButton(this::findNext));
-        upperPanel.add(ElementFactory.createFindPreviousButton(this::findPrevious));
-
-        upperPanel.add(Box.createHorizontalStrut(3));
-
-        // Adding a button to clear filter expressions which are currently remembered by Chainsaw...
-        final JButton removeFindButton = new JButton(" Remove ");
-        removeFindButton.setToolTipText("Click here to remove the selected expression from the list");
-        removeFindButton.addActionListener(new AbstractAction() {
-            public void actionPerformed(ActionEvent e) {
-                Object selectedItem = findCombo.getSelectedItem();
-                if (e.getSource() == removeFindButton
-                        && selectedItem != null
-                        && !selectedItem.toString().trim().isEmpty()) {
-                    // don't just remove the entry from the store, clear the field
-                    int index = findCombo.getSelectedIndex();
-                    findText.setText(null);
-                    findCombo.setSelectedIndex(-1);
-                    findCombo.removeItemAt(index);
-                    if (!(filterCombo.getSelectedItem() != null
-                            && filterCombo.getSelectedItem().equals(selectedItem))) {
-                        // now remove the entry from the other model if it wasn't selected
-                        ((AutoFilterComboBox.AutoFilterComboBoxModel) filterCombo.getModel())
-                                .removeElement(selectedItem);
-                    }
-                }
-            }
-        });
-        upperPanel.add(removeFindButton);
+        upperPanel.setBorder(BorderFactory.createEmptyBorder(1, 5, 1, 0));
 
         // define search and refine focus selection and clear actions
         Action findFocusAction = new AbstractAction() {
@@ -1720,12 +1645,15 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
         Action findClearAction = new AbstractAction() {
             public void actionPerformed(ActionEvent actionEvent) {
                 findCombo.setSelectedIndex(-1);
+                findText.setText("");
+                findCombo.refilter();
                 findNext();
             }
         };
 
         Action filterClearAction = new AbstractAction() {
             public void actionPerformed(ActionEvent actionEvent) {
+                filterCombo.setSelectedIndex(-1);
                 setRefineFocusText("");
                 filterCombo.refilter();
             }
@@ -1753,7 +1681,53 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
         getActionMap().put("FindClear", findClearAction);
         getActionMap().put("FilterClear", filterClearAction);
 
+        addQueryField(upperPanel, "Refine", filterCombo, filterText, filterClearAction, "LEVEL >= WARN");
+        upperPanel.add(Box.createHorizontalStrut(12));
+        addQueryField(upperPanel, "Find", findCombo, findText, findClearAction, "MSG ~= 'timeout'");
+        upperPanel.add(ElementFactory.createFindPreviousButton(this::findPrevious));
+        upperPanel.add(ElementFactory.createFindNextButton(this::findNext));
+        upperPanel.add(Box.createHorizontalStrut(8));
+
+        JMenu history = new JMenu("History");
+        history.add(forgetExpression("Refine", filterText));
+        history.add(forgetExpression("Find", findText));
+        history.addChangeListener(e -> {
+            if (history.isSelected()) {
+                history.getItem(0).setEnabled(filterCombo.remembers(filterText.getText()));
+                history.getItem(1).setEnabled(findCombo.remembers(findText.getText()));
+            }
+        });
+        JMenuBar menu = new JMenuBar();
+        menu.setBorderPainted(false);
+        menu.add(history);
+        upperPanel.add(menu);
         return upperPanel;
+    }
+
+    private static void addQueryField(
+            JPanel bar, String name, AutoFilterComboBox combo, JTextField editor, Action clear, String example) {
+        JLabel label = new JLabel(name);
+        label.setLabelFor(editor);
+        bar.add(label);
+        bar.add(Box.createHorizontalStrut(6));
+        combo.putClientProperty("JTextField.placeholderText", example);
+        bar.add(combo);
+        JButton button = new JButton(clear);
+        button.setText("×");
+        button.putClientProperty("JButton.buttonType", "toolBarButton");
+        button.getAccessibleContext().setAccessibleName("Clear " + name);
+        button.setToolTipText("Clear " + name + " and keep the expression in history");
+        bar.add(button);
+    }
+
+    private JMenuItem forgetExpression(String name, JTextField editor) {
+        JMenuItem item = new JMenuItem("Remove " + name + " expression from history");
+        item.addActionListener(e -> {
+            String expression = editor.getText();
+            filterCombo.forget(expression);
+            findCombo.forget(expression);
+        });
+        return item;
     }
 
     private String getValueOf(int row, int column) {
@@ -2836,11 +2810,7 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
     }
 
     public String getFindText() {
-        Object selectedItem = findCombo.getSelectedItem();
-        if (selectedItem == null) {
-            return "";
-        }
-        return selectedItem.toString();
+        return findCombo.getEditor().getItem().toString();
     }
 
     public ChainsawReceiver getReceiver() {
