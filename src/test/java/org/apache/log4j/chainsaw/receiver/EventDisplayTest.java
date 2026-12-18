@@ -185,6 +185,19 @@ public class EventDisplayTest {
                 .getBackground();
         Color odd = renderer.getTableCellRendererComponent(table, "retry", false, false, 1, message)
                 .getBackground();
+        model.getRow(0).evaluateSearchRule(ExpressionRule.getRule("MSG ~= 'ready'"));
+        var match = renderer.getTableCellRendererComponent(table, "ready", false, false, 0, message);
+        assertNotEquals(even, match.getBackground());
+        assertTrue(theme, contrast(match.getBackground(), table.getSelectionBackground()) >= 3);
+        assertTrue(theme, contrast(match.getBackground(), match.getForeground()) >= 4.5);
+        config.setProperty("searchBackgroundColor", Color.ORANGE);
+        config.setProperty("searchForegroundColor", Color.BLACK);
+        assertEquals(
+                Color.ORANGE,
+                renderer.getTableCellRendererComponent(table, "ready", false, false, 0, message)
+                        .getBackground());
+        config.clearProperty("searchBackgroundColor");
+        config.clearProperty("searchForegroundColor");
         for (boolean focus : new boolean[] {false, true}) {
             var selected = renderer.getTableCellRendererComponent(table, "retry", true, focus, 1, message);
             Color fill = selected.getBackground();
