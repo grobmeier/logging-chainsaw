@@ -49,6 +49,37 @@ public class LoggingEventWrapper {
     private Map eventMatches = Map.of();
     private LoggingEventWrapper syncWrapper;
     private boolean displayed;
+    private long retainedBytes;
+
+    long retainedBytes() {
+        return retainedBytes;
+    }
+
+    void measureRetainedBytes() {
+        if (retainedBytes != 0) return;
+        // Charge two bytes per UTF-16 code unit without encoding or copying the message.
+        retainedBytes = 256L
+                + bytes(loggingEvent.m_message)
+                + bytes(loggingEvent.m_logger)
+                + bytes(loggingEvent.m_threadName)
+                + bytes(loggingEvent.m_ndc);
+        var location = loggingEvent.m_locationInfo;
+        if (location != null) {
+            retainedBytes += bytes(location.className) + bytes(location.methodName) + bytes(location.fileName);
+        }
+        if (loggingEvent.m_mdc != null) {
+            for (var entry : loggingEvent.m_mdc.entrySet()) {
+                retainedBytes += 64L + bytes(entry.getKey()) + bytes(entry.getValue());
+            }
+        }
+        for (String key : loggingEvent.getPropertyKeySet()) {
+            retainedBytes += 64L + bytes(key) + bytes(loggingEvent.getProperty(key));
+        }
+    }
+
+    private static long bytes(String value) {
+        return value == null ? 0 : 2L * value.length();
+    }
 
     public LoggingEventWrapper(ChainsawLoggingEvent loggingEvent) {
         this.loggingEvent = loggingEvent;
@@ -57,6 +88,7 @@ public class LoggingEventWrapper {
     public LoggingEventWrapper(LoggingEventWrapper loggingEventWrapper) {
         this.loggingEvent = loggingEventWrapper.getLoggingEvent();
         this.id = loggingEventWrapper.id;
+        this.retainedBytes = loggingEventWrapper.retainedBytes;
         this.syncWrapper = loggingEventWrapper;
         loggingEventWrapper.syncWrapper = this;
     }
