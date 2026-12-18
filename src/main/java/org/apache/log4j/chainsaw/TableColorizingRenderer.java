@@ -277,7 +277,7 @@ public class TableColorizingRenderer extends DefaultTableCellRenderer {
                 String thisString = value.toString().trim();
                 JTextPane textPane = wrap ? multiLineTextPane : singleLineTextPane;
                 JComponent textPaneContainer = wrap ? multiLinePanel : generalPanel;
-                textPane.setText(thisString);
+                textPane.setText(preview(thisString, width, textPane.getFontMetrics(textPane.getFont()), wrap));
 
                 if (colIndex == ChainsawColumns.INDEX_LOG4J_MARKER_COL_NAME) {
                     // property keys are set as all uppercase
@@ -663,6 +663,28 @@ public class TableColorizingRenderer extends DefaultTableCellRenderer {
      }
      */
 
+    // Limit styled-document layout to the visible prefix. Keep extra text for glyph rounding
+    // and bold highlights. Complex scripts and wrapped cells need the complete layout.
+    static String preview(String text, int width, FontMetrics metrics, boolean wrap) {
+        if (wrap || width <= 0 || text.length() <= 1024) {
+            return text;
+        }
+        for (int i = 0; i < text.length(); i++) {
+            char ch = text.charAt(i);
+            if (ch < 32 || ch > 126) {
+                return text;
+            }
+        }
+        long remaining = 2L * width + 128;
+        for (int i = 0; i < text.length(); i++) {
+            remaining -= metrics.charWidth(text.charAt(i));
+            if (remaining <= 0) {
+                return text.substring(0, i + 1);
+            }
+        }
+        return text;
+    }
+
     private void setHighlightAttributesInternal(Object matchSet, StyledDocument styledDocument) {
         if (!highlightSearchMatchText) {
             return;
@@ -688,6 +710,9 @@ public class TableColorizingRenderer extends DefaultTableCellRenderer {
     }
 
     private void bold(String textToBold, StyledDocument styledDocument) {
+        if (textToBold.isEmpty()) {
+            return;
+        }
         try {
             String lowerInput =
                     styledDocument.getText(0, styledDocument.getLength()).toLowerCase();
