@@ -16,9 +16,12 @@
  */
 package org.apache.log4j.chainsaw.receiver;
 
+import com.owlike.genson.Genson;
+import java.nio.charset.StandardCharsets;
 import java.time.*;
 import java.time.format.DateTimeParseException;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.apache.log4j.chainsaw.logevents.ChainsawLoggingEvent;
@@ -42,6 +45,7 @@ final class TextLogParser {
             Pattern.compile(BOOT_PREFIX + "\\[[^\\]]*+\\]\\s++" + THREAD_LOGGER));
     private static final Pattern CLASS_NAME = Pattern.compile("[\\w.$]++");
 
+    private static final Genson JSON = new Genson();
     private final String source;
     private final StringBuilder message = new StringBuilder();
     private ChainsawLoggingEventBuilder pending;
@@ -56,6 +60,14 @@ final class TextLogParser {
 
     // A header completes the previous event. Plain lines can be delivered immediately.
     void accept(String line, List<ChainsawLoggingEvent> output) {
+        if (line.startsWith("{") && line.contains("\"__REALTIME_TIMESTAMP\"")) {
+            ChainsawLoggingEvent event = journalEntry(line);
+            if (event != null) {
+                finish(output);
+                output.add(event);
+                return;
+            }
+        }
         ChainsawLoggingEventBuilder header = header(line);
         boolean throwable = isThrowable(line);
         if (header == null
@@ -82,6 +94,69 @@ final class TextLogParser {
         }
         pending = header;
         message.append(line);
+    }
+
+    private ChainsawLoggingEvent journalEntry(String line) {
+        Map<?, ?> fields;
+        long micros;
+        try {
+            fields = JSON.deserialize(line, Map.class);
+            micros = Long.parseLong(String.valueOf(fields.get("__REALTIME_TIMESTAMP")));
+        } catch (RuntimeException invalid) {
+            return null;
+        }
+        String text = journalMessage(fields.get("MESSAGE"));
+        if (text == null) {
+            return null;
+        }
+        String priority = String.valueOf(fields.get("PRIORITY"));
+        Level level = Level.INFO;
+        if (priority.matches("[0-3]")) {
+            level = Level.ERROR;
+        } else if ("4".equals(priority)) {
+            level = Level.WARN;
+        } else if ("7".equals(priority)) {
+            level = Level.DEBUG;
+        }
+        ChainsawLoggingEvent event = new ChainsawLoggingEventBuilder()
+                .setTimestamp(Instant.ofEpochSecond(micros / 1000000, micros % 1000000 * 1000))
+                .setLogger(source)
+                .setLevel(level)
+                .setMessage(text)
+                .create();
+        // For manager messages UNIT identifies the subject, while _SYSTEMD_UNIT can be init.scope.
+        Object unit = fields.get("_SYSTEMD_UNIT");
+        if (unit == null || "init.scope".equals(unit)) {
+            unit = fields.get("UNIT");
+        }
+        if (unit instanceof String && !((String) unit).isBlank()) {
+            event.setProperty("SERVICE", (String) unit);
+        }
+        return event;
+    }
+
+    // journalctl encodes messages with control characters as arrays of unsigned bytes.
+    private static String journalMessage(Object value) {
+        if (value instanceof String) {
+            return (String) value;
+        }
+        if (!(value instanceof List)) {
+            return null;
+        }
+        List<?> numbers = (List<?>) value;
+        byte[] bytes = new byte[numbers.size()];
+        int index = 0;
+        for (Object number : numbers) {
+            if (!(number instanceof Long || number instanceof Integer)) {
+                return null;
+            }
+            long octet = ((Number) number).longValue();
+            if (octet < 0 || octet > 255) {
+                return null;
+            }
+            bytes[index++] = (byte) octet;
+        }
+        return new String(bytes, StandardCharsets.UTF_8);
     }
 
     void finish(List<ChainsawLoggingEvent> output) {
