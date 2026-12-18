@@ -56,7 +56,17 @@ public class ExpressionTabTest {
                 ui.openLogFile(first.toFile(), true);
             });
             expect(null, "start", "slow", "failed");
-            SwingUtilities.invokeAndWait(() -> ui.createCustomExpressionLogPanel("LEVEL >= WARN"));
+            SwingUtilities.invokeAndWait(() -> {
+                List<java.awt.Window> existing = List.of(java.awt.Window.getWindows());
+                ui.createCustomExpressionLogPanel("LEVEL >= WARN");
+                for (java.awt.Window window : java.awt.Window.getWindows()) {
+                    if (!existing.contains(window) && window instanceof javax.swing.JDialog) {
+                        assertFalse(
+                                "Created an unused colour chooser",
+                                "Pick a Color".equals(((javax.swing.JDialog) window).getTitle()));
+                    }
+                }
+            });
             SwingUtilities.invokeAndWait(() -> {
                 expression = ui.getCurrentLogPanel();
                 assertEquals("LEVEL >= WARN", expression.getIdentifier());
