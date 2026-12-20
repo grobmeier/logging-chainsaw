@@ -198,8 +198,11 @@ public class EventDetailLayout {
         String service = event.getProperty("SERVICE");
         valuesMap.put("service", service == null ? "" : escape(service) + " &nbsp;·&nbsp; ");
         valuesMap.put("headline", escape(parts.message).replace("\n", "<br>"));
-        valuesMap.put(
-                "cause", parts.cause.isEmpty() ? "" : "<div><b>Cause</b> &nbsp;" + escape(parts.cause) + "</div>");
+        String failure = parts.original.isEmpty() || parts.original.equals(parts.cause)
+                ? ""
+                : "<div><b>Exception</b> &nbsp;" + escape(parts.original) + "</div>";
+        String cause = parts.cause.isEmpty() ? "" : "<div><b>Cause</b> &nbsp;" + escape(parts.cause) + "</div>";
+        valuesMap.put("cause", failure + cause);
         return new StrSubstitutor(valuesMap).replace(m_conversionPattern);
     }
 }
