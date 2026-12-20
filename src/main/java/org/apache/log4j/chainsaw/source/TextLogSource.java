@@ -36,6 +36,7 @@ import org.apache.log4j.xml.XMLDecoder;
 /** A single tab with a local text file or the standard output of an SSH command. */
 public final class TextLogSource {
     private String name;
+    private final String transport;
     private final List<ChainsawEventBatchListener> listeners = new ArrayList<>();
 
     private final String source;
@@ -53,6 +54,7 @@ public final class TextLogSource {
     private volatile String streamStatus = "";
 
     public TextLogSource(Path file, boolean follow, Consumer<String> status) {
+        transport = "File";
         this.file = file;
         String name = file.getFileName().toString().toLowerCase(Locale.ROOT);
         this.xmlSnapshot = name.endsWith(".xml") || name.endsWith(".zip");
@@ -158,6 +160,20 @@ public final class TextLogSource {
             ProcessBuilder command,
             Consumer<String> status,
             Function<String, ProcessBuilder> journalCommand) {
+        this(name, command, status, journalCommand, "SSH");
+    }
+
+    public static TextLogSource docker(String name, ProcessBuilder builder, Consumer<String> status) {
+        return new TextLogSource(name, builder.redirectErrorStream(true), status, null, "Docker");
+    }
+
+    private TextLogSource(
+            String name,
+            ProcessBuilder command,
+            Consumer<String> status,
+            Function<String, ProcessBuilder> journalCommand,
+            String transport) {
+        this.transport = transport;
         this.journalCommand = journalCommand;
         this.file = null;
         this.xmlSnapshot = false;
@@ -179,6 +195,7 @@ public final class TextLogSource {
         if (file != null) {
             return file.toAbsolutePath().toString();
         }
+        if ("Docker".equals(transport)) return getName();
         // Never display the complete command. It can contain credentials.
         List<String> args = command.command();
         String remote = args.get(args.size() - 1).trim();
@@ -229,7 +246,7 @@ public final class TextLogSource {
             return;
         }
         if (command != null) {
-            streamStatus = isJournal() ? "SSH connecting" : "SSH running";
+            streamStatus = isJournal() ? "SSH connecting" : transport + " running";
         }
         worker = new Thread(this::read, "Chainsaw text reader");
         worker.setDaemon(true);
@@ -245,7 +262,7 @@ public final class TextLogSource {
                 process = null;
             }
             if (command != null) {
-                streamStatus = "SSH stopped";
+                streamStatus = transport + " stopped";
             }
             status.accept("Stopped " + getName());
         }
@@ -283,6 +300,10 @@ public final class TextLogSource {
             } else {
                 int exit = readCommand(lines, command);
                 if (exit != 0) {
+                    if ("Docker".equals(transport)) {
+                        throw new IOException(
+                                "Docker logs exited with status " + exit + ". Check the container and Docker access.");
+                    }
                     throw new IOException("SSH exited with status " + exit + ". Check the host, key and command.");
                 }
             }
@@ -298,7 +319,7 @@ public final class TextLogSource {
                     worker = null;
                     process = null;
                     if (command != null) {
-                        streamStatus = completed ? "SSH ended" : "SSH failed";
+                        streamStatus = transport + (completed ? " ended" : " failed");
                     }
                     status.accept(result);
                 }

@@ -52,7 +52,7 @@ final class JournalBookmark {
         this.sudo = sudo;
     }
 
-    private static void validateName(String name) {
+    static void validateName(String name) {
         if (!name.matches("[a-zA-Z0-9][a-zA-Z0-9 _-]{0,63}")) {
             throw new IllegalArgumentException(
                     "Use a short bookmark name with letters, numbers, spaces, underscores or hyphens.");
