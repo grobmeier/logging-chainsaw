@@ -243,6 +243,69 @@ public class TextLogReceiverTest {
         assertEquals("audit.service", streamed.poll(5, SECONDS).getProperty("SERVICE"));
     }
 
+    @Test
+    public void jsonLines() throws Exception {
+        assertJsonLines(snapshot("json-lines"));
+        // The first UTF-8 byte of Ü ends the receiver's 8192-byte read buffer.
+        String text = Files.readString(sample("json-lines"));
+        Path padded = folder.newFile("split.log").toPath();
+        Files.writeString(padded, " ".repeat(8191 - text.indexOf('Ü')) + text.stripTrailing());
+        BlockingQueue<ChainsawLoggingEvent> streamed = new LinkedBlockingQueue<>();
+        TextLogReceiver command = testCommand(padded.toString());
+        command.addChainsawEventBatchListener(streamed::addAll);
+        start(command);
+        assertNotNull(status.poll(5, SECONDS));
+        assertJsonLines(List.copyOf(streamed));
+    }
+
+    @Test
+    public void malformedJsonStaysSeparateAndRecoveryStartsOnTheNextLine() throws Exception {
+        String valid = Files.readAllLines(sample("json-lines")).get(3);
+        for (String invalid : List.of(
+                valid + " {}",
+                valid.replace("INFO", "UNKNOWN"),
+                valid.replace("1704067202000", "null"),
+                valid.replace("back", "broken") + " garbage}")) {
+            var parser = new TextLogParser("fixture");
+            var parsed = new java.util.ArrayList<ChainsawLoggingEvent>();
+            parser.accept("INFO app - previous", parsed);
+            parser.accept("  " + invalid, parsed);
+            parser.accept(valid, parsed);
+            parser.finish(parsed);
+            assertEquals(3, parsed.size());
+            assertEquals("  " + invalid, parsed.get(1).m_message);
+            assertEquals("back", parsed.get(2).m_message);
+        }
+    }
+
+    private void assertJsonLines(List<ChainsawLoggingEvent> rows) throws Exception {
+        assertEquals(5, rows.size());
+        var first = rows.get(0);
+        assertEquals("Über 😀\nfailed", first.m_message);
+        assertEquals(Instant.parse("2024-01-01T00:00:00.123456789Z"), first.m_timestamp);
+        assertEquals(Level.ERROR, first.m_level);
+        assertEquals("orders.Store", first.m_logger);
+        assertEquals("worker", first.m_threadName);
+        assertEquals("42", first.m_mdc.get("order"));
+        var ecs = rows.get(1);
+        assertEquals("late", ecs.m_message);
+        assertEquals(Instant.parse("2024-01-01T00:00:01.123Z"), ecs.m_timestamp);
+        assertEquals(Level.WARN, ecs.m_level);
+        assertEquals("orders.Api", ecs.m_logger);
+        assertEquals("http", ecs.m_threadName);
+        assertEquals("abc", ecs.m_mdc.get("trace.id"));
+        assertEquals("orders", ecs.getProperty("SERVICE"));
+        assertEquals(Files.readAllLines(sample("json-lines")).get(2), rows.get(2).m_message);
+        assertEquals("back", rows.get(3).m_message);
+        assertEquals(Instant.ofEpochMilli(1704067202000L), rows.get(3).m_timestamp);
+        var nested = rows.get(4);
+        assertEquals("orders.Db", nested.m_logger);
+        assertEquals("pool", nested.m_threadName);
+        assertEquals("billing", nested.getProperty("SERVICE"));
+        assertEquals("def", nested.m_mdc.get("trace.id"));
+        assertEquals("query failed\njava.lang.IllegalStateException: bad }\n\tat db.run(Db.java:1)", nested.m_message);
+    }
+
     private Path sample(String name) throws Exception {
         return Path.of(getClass().getResource(name + ".log").toURI());
     }
