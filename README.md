@@ -42,6 +42,17 @@ On other platforms, select **View → Show Application-wide Preferences…**.
 Select **Visuals**, then **FlatLaf Light**, **FlatLaf Dark** or a system theme.
 Click **OK** and restart Chainsaw. **Cancel** discards the pending theme change.
 
+## Identify the source of an event
+
+Expression tabs show a **SOURCE** column. Use the displayed value in a filter,
+for example `PROP.SOURCE == 'app.log #123456789abc'`. Each text file or SSH
+session gets a new suffix when you open it. Rotation and reconnects within
+that session keep the same suffix. Stopping a stream keeps the labels on
+the events you have already received.
+
+XML and ZIP snapshots retain these labels. Generated labels include the file
+name or SSH host, so check them before sharing a snapshot.
+
 ## Browse a large log
 
 Select **File → Browse Large Log…** for a static UTF-8 text file. Use First,
