@@ -89,6 +89,10 @@ final class EventFile {
                 xml.writeStartElement("log4j:event");
                 xml.writeAttribute("timestamp", Long.toString(event.m_timestamp.toEpochMilli()));
                 xml.writeAttribute("nanoOfMilli", Integer.toString(event.m_timestamp.getNano() % 1000000));
+                String source = event.getProperty("SOURCE");
+                if (source != null) {
+                    xml.writeAttribute("chainsawSource", source);
+                }
                 xml.writeAttribute("logger", event.m_logger == null ? "" : event.m_logger);
                 xml.writeAttribute("thread", event.m_threadName == null ? "" : event.m_threadName);
                 xml.writeAttribute("level", event.m_level.name());

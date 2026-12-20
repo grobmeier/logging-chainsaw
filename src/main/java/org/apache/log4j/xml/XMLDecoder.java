@@ -440,7 +440,12 @@ public class XMLDecoder implements Decoder {
                     .setNDC(ndc)
                     .setLocationInfo(info);
 
-            events.add(builder.create());
+            ChainsawLoggingEvent event = builder.create();
+            Node source = eventNode.getAttributes().getNamedItem("chainsawSource");
+            if (source != null) {
+                event.setProperty("SOURCE", source.getNodeValue());
+            }
+            events.add(event);
 
             message = null;
             ndc = null;
