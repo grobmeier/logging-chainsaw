@@ -33,6 +33,7 @@ final class TraceNavigation {
     private final JTextField app = new JTextField(12);
     private final JLabel packageLabel = new JLabel(" Package ");
     private final JEditorPane pane;
+    private final JButton source = new JButton("Source");
     private final JToggleButton fold = new JToggleButton("Fold frames");
     private final JTextField find = new JTextField(12);
     private final JLabel result = new JLabel();
@@ -58,6 +59,11 @@ final class TraceNavigation {
         app.setMaximumSize(new Dimension(180, app.getPreferredSize().height));
         controls.add(packageLabel);
         controls.add(app);
+        controls.add(source);
+        var viewer = new SourceView();
+        source.setToolTipText("Place the caret on a stack frame to preview local source");
+        source.addActionListener(e -> viewer.open(pane));
+        pane.addCaretListener(e -> updateSource());
         app.addActionListener(e -> {
             resetFolds();
             display();
@@ -89,6 +95,11 @@ final class TraceNavigation {
             pane.setEditorKit(new StyledEditorKit());
             display();
         }
+        updateSource();
+    }
+
+    private void updateSource() {
+        source.setEnabled(!trace.isEmpty() && SourceFrame.atCaret(pane) != null);
     }
 
     private void resetFolds() {
