@@ -42,6 +42,18 @@ On other platforms, select **View → Show Application-wide Preferences…**.
 Select **Visuals**, then **FlatLaf Light**, **FlatLaf Dark** or a system theme.
 Click **OK** and restart Chainsaw. **Cancel** discards the pending theme change.
 
+## Read JSON Lines
+
+Open a UTF-8 file or follow an SSH command that emits one JSON object per line.
+Chainsaw recognises Log4j records with `instant` or `timeMillis`, `level`,
+`loggerName` and a string `message`. It reads string entries from `contextMap`.
+
+For ECS, supply `@timestamp`, `log.level`, `log.logger` and `message`.
+Chainsaw reads dotted and nested fields, including the service name, thread,
+trace identifiers and error stack trace. If a record cannot be mapped, the
+message column shows the original line. Custom layouts and JSON arrays are
+outside these mappings.
+
 ## Identify the source of an event
 
 Expression tabs show a **SOURCE** column. Use the displayed value in a filter,
