@@ -20,6 +20,7 @@ import static java.nio.file.StandardOpenOption.APPEND;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.Assert.*;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -289,6 +290,47 @@ public class TextLogSourceTest {
         assertEquals(Level.ERROR, events.getFirst().m_level);
         assertEquals("s=a;i=5", parser.journalCursor);
         assertEquals(Instant.parse("2023-11-14T22:13:20.123456Z"), events.getFirst().m_timestamp);
+    }
+
+    @Test
+    public void malformedUtf8PreservesTheLineAndRecoversAtTheNextRecord() throws Exception {
+        String valid = Files.readAllLines(sample("json-lines")).get(3);
+        String damaged = "  " + valid;
+        byte[] bytes = damaged.getBytes(StandardCharsets.UTF_8);
+        bytes[damaged.indexOf("back")] = (byte) 0xff;
+        Path file = folder.newFile("mixed.log").toPath();
+        Files.writeString(file, "INFO app - previous\r\n");
+        Files.write(file, bytes, APPEND);
+        Files.writeString(file, "\r\n\t" + valid.replace("back", "café 😀"), APPEND);
+        for (var input : List.of(new TextLogSource(file, false, status::add), testCommand(file.toString()))) {
+            start(input);
+            assertNotNull(status.poll(5, SECONDS));
+            assertEquals("INFO app - previous", rows.poll());
+            assertEquals(new String(bytes, StandardCharsets.UTF_8), rows.poll());
+            assertEquals("café 😀", rows.poll());
+            assertTrue(rows.isEmpty());
+        }
+    }
+
+    @Test
+    public void jsonLineLimitAppliesToContiguousAndSplitInput() throws Exception {
+        String valid = Files.readAllLines(sample("json-lines")).get(3);
+        String atLimit = " ".repeat(1024 * 1024 - valid.length()) + valid;
+        Path file = folder.newFile("limit.log").toPath();
+        for (boolean oversized : List.of(false, true)) {
+            Files.writeString(file, atLimit + (oversized ? " " : "") + "\n");
+            for (var input : List.of(new TextLogSource(file, false, status::add), testCommand(file.toString()))) {
+                start(input);
+                String result = status.poll(5, SECONDS);
+                assertNotNull(result);
+                if (oversized) {
+                    assertTrue(result, result.contains("exceeds 1 MiB"));
+                    assertTrue(rows.isEmpty());
+                } else {
+                    assertEquals("back", rows.poll());
+                }
+            }
+        }
     }
 
     @Test
