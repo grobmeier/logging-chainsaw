@@ -868,19 +868,23 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
             TableColumn col = new TableColumn(e.getNewModelIndex());
             col.setHeaderValue(e.getKey());
 
-            boolean service = "SERVICE".equals(e.getKey());
-            if (service) {
+            boolean showColumn = "SERVICE".equals(e.getKey())
+                    || ("SOURCE".equals(e.getKey())
+                            && (receiver == null
+                                    || (receiver instanceof TextLogReceiver
+                                            && ((TextLogReceiver) receiver).isSnapshotArchive())));
+            if (showColumn) {
                 col.setPreferredWidth(245);
                 col.setWidth(245);
             }
             if (logPanelPreferenceModel.addColumn(col)) {
-                if (service) {
-                    logPanelPreferenceModel.setColumnVisible("SERVICE", true);
+                if (showColumn) {
+                    logPanelPreferenceModel.setColumnVisible(e.getKey().toString(), true);
                 }
                 if (logPanelPreferenceModel.isColumnVisible(col)) {
                     table.addColumn(col);
                     searchTable.addColumn(col);
-                    if (service) {
+                    if (showColumn) {
                         for (JTable target : new JTable[] {table, searchTable}) {
                             int message = target.convertColumnIndexToView(ChainsawColumns.INDEX_MESSAGE_COL_NAME - 1);
                             if (message >= 0) {
