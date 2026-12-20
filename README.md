@@ -42,6 +42,17 @@ On other platforms, select **View → Show Application-wide Preferences…**.
 Select **Visuals**, then **FlatLaf Light**, **FlatLaf Dark** or a system theme.
 Click **OK** and restart Chainsaw. **Cancel** discards the pending theme change.
 
+## Open bookmarks
+
+Select **Bookmarks → Open bookmarks…** or press **Ctrl+Shift+B** (**⌘⇧B** on macOS).
+Select **Add source** to save a local file, SSH journal or Docker container.
+For a file, keep **Follow new lines** selected to read new entries as they arrive.
+
+Search by name, host or path. Click a source to open it. Click its star to
+show it under **Favourites** and in the **Bookmarks** menu. Use **… → Move to
+folder…** to select a folder or type a new name. Removing a bookmark leaves
+the log file intact.
+
 ## Bookmark Docker logs
 
 Make sure Chainsaw can find the Docker CLI on its PATH. Select **Bookmarks →
