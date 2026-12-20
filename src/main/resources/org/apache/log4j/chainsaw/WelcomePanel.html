@@ -29,7 +29,7 @@
 	</tr>
     <tr/>
     <tr>
-        <td><b>Release notes and tutorial are available from the Help menu</b></td>
+        <td><b>Release notes are available from the Help menu</b></td>
     </tr>
 </table>
 <!-- Removing this until we can work out why the Anchor tags don't work in Swing... -->
@@ -106,8 +106,7 @@
 <tr valign="top" bgcolor="#EEEEEE">
     <td nowrap class="HotKey">F1</td>
     <td>Hide/Show Welcome Panel/Help page</td>
-    <td nowrap class="HotKey">F6</td>
-    <td>Show Receivers Dialog</td>
+    <td colspan="2"></td>
 </tr>
 <tr valign="top">
     <td nowrap class="HotKey">CMD-N</td>
@@ -124,26 +123,8 @@
 </tr>
 </table></P>
 <!--<p><a href="#TheTop">Back to top</a></p>-->
-<h2>Receivers</h2>
-<p>Log4j has a concept of a 'Receiver', an object that receives events
-from some source, and deposits them into the Log4j framework in the local JVM.  
-It is useful to think of Log4j's engine as a 'bus' much like the PCI bus in a computer,
-with events being the data placed on the bus.</p>
-
-<p>Chainsaw integrates itself with Log4j using this Receiver concept, allowing
-you to receive events from, say, a remote location, and view them within the
-Chainsaw GUI.</p>
-
-<p>Receivers are the complimentary 'sibling' if you will of Log4j Appenders.
-Appenders take an event from the Log4j bus, and output them to some location.
-A Receiver is just the opposite, it takes an external event and
-places it in the local Log4j bus.  A Receiver can be a 'sink' for event
-data, while the Appender is the 'source'.
-</p>
-
-<p>
-<b>See the tutorial for more information on Chainsaw's features.</b>
-</p>
-
+<h2>Open logs</h2>
+<p>Use the File menu to open a snapshot, follow a local log or stream a command over SSH.
+Choose Open with Java Layout to preview a Log4j 2 or Logback pattern before opening the source.</p>
 </BODY>
 </HTML>

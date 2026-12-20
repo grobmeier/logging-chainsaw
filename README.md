@@ -42,6 +42,43 @@ On other platforms, select **View → Show Application-wide Preferences…**.
 Select **Visuals**, then **FlatLaf Light**, **FlatLaf Dark** or a system theme.
 Click **OK** and restart Chainsaw. **Cancel** discards the pending theme change.
 
+## Preview a Java layout
+
+Select **File → Open with Java Layout…**. Choose Log4j 2 or Logback.
+Paste the pattern and a few raw log lines. Select **Preview** to compare
+each line with its parsed fields. For example, try this pattern.
+
+```text
+%d{HH:mm:ss.SSS} [%thread] %-5level %logger | %X{request} - %msg%n
+```
+
+```text
+12:34:56.789 [main] INFO  orders.Store | abc - saved
+```
+
+The pattern must include a time, level, logger and final message. Separate
+fields with literals. Use `HH:mm:ss`, optionally with milliseconds and a
+`yyyy-MM-dd` prefix. Times use the local zone and default to today if the
+date is absent. Use `%%` for a literal percent sign. Abbreviated logger
+names and unsupported converters cause a preview error.
+
+Once a header matches, choose **Open File…**, **Follow File…** or
+**Stream over SSH…**. Only this source uses the pattern. To reset a live
+source, select its tab and choose **File → Use Automatic Detection for New
+Lines**. Previous rows keep their original interpretation.
+
+## Read java.util.logging text
+
+Automatic detection recognises the default two-line JDK SimpleFormatter
+output tested with US English and German messages. Chainsaw interprets
+timestamps in the local time zone and keeps the original level in the
+message and the `JUL_LEVEL` property. For example, filter with
+`PROP.JUL_LEVEL == 'SEVERE'`.
+
+Chainsaw groups the header, level line and Java exception. When the source
+includes a class and method, Chainsaw stores them as location information.
+Unrecognised headers and levels remain readable as text.
+
 ## Read JSON Lines
 
 Open a UTF-8 file or follow an SSH command that emits one JSON object per line.
