@@ -32,8 +32,7 @@ import org.apache.log4j.chainsaw.components.logpanel.LogPanel;
 import org.apache.log4j.chainsaw.components.tabbedpane.ChainsawTabbedPane;
 import org.apache.log4j.chainsaw.icons.ChainsawIcons;
 import org.apache.log4j.chainsaw.prefs.SettingsManager;
-import org.apache.log4j.chainsaw.receiver.ChainsawReceiver;
-import org.apache.log4j.chainsaw.zeroconf.ZeroConfPlugin;
+import org.apache.log4j.chainsaw.source.TextLogSource;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -49,7 +48,6 @@ public class LogUIPanelBuilder {
 
     private SettingsManager settingsManager;
     private ChainsawStatusBar chainsawStatusBar;
-    private ZeroConfPlugin zeroConfPlugin;
 
     private Map<String, RuleColorizer> allColorizers = new HashMap<>();
     private RuleColorizer globalRuleColorizer = new RuleColorizer();
@@ -61,22 +59,20 @@ public class LogUIPanelBuilder {
             Map<String, Component> panelMap,
             SettingsManager settingsManager,
             ApplicationPreferenceModel applicationPreferenceModel,
-            ChainsawStatusBar chainsawStatusBar,
-            ZeroConfPlugin zeroConfPlugin) {
+            ChainsawStatusBar chainsawStatusBar) {
         this.tabbedPane = tabbedPane;
         this.identifierPanels = identifierPanels;
         this.chainsawToolBarAndMenus = chainsawToolBarAndMenus;
         this.panelMap = panelMap;
         this.settingsManager = settingsManager;
         this.chainsawStatusBar = chainsawStatusBar;
-        this.zeroConfPlugin = zeroConfPlugin;
         this.applicationPreferenceModel = applicationPreferenceModel;
 
         RuleColorizer colorizer = new RuleColorizer();
         allColorizers.put(ChainsawConstants.DEFAULT_COLOR_RULE_NAME, colorizer);
     }
 
-    LogPanel buildLogPanel(boolean customExpression, final String ident, final ChainsawReceiver rx)
+    LogPanel buildLogPanel(boolean customExpression, final String ident, final TextLogSource input)
             throws IllegalArgumentException {
         final LogPanel thisPanel = new LogPanel(
                 settingsManager,
@@ -89,8 +85,8 @@ public class LogUIPanelBuilder {
         if (!customExpression) {
             identifierPanels.add(thisPanel);
             thisPanel.setBatchListener(expressionTabs);
-            if (rx != null) {
-                thisPanel.setReceiver(rx);
+            if (input != null) {
+                thisPanel.setLogSource(input);
             }
         }
 
@@ -131,8 +127,6 @@ public class LogUIPanelBuilder {
         SwingUtilities.invokeLater(() -> {
             tabbedPane.addANewTab(ident, thisPanel, new ImageIcon(ChainsawIcons.ANIM_RADIO_TOWER), false);
             thisPanel.layoutComponents();
-
-            tabbedPane.addANewTab(ChainsawTabbedPane.ZEROCONF, zeroConfPlugin, null, false);
         });
 
         logger.debug("added tab {}", ident);

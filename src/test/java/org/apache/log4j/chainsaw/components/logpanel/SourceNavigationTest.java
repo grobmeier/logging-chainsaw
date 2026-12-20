@@ -27,7 +27,7 @@ import java.nio.file.Files;
 import javax.swing.*;
 import org.apache.log4j.chainsaw.logui.LogUI;
 import org.apache.log4j.chainsaw.prefs.SettingsManager;
-import org.apache.log4j.chainsaw.receiver.TextLogReceiver;
+import org.apache.log4j.chainsaw.source.TextLogSource;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
@@ -39,7 +39,7 @@ public class SourceNavigationTest {
     private LogUI ui;
 
     @Test
-    public void switchesBetweenExistingTabsWithoutRestartingReceivers() throws Exception {
+    public void switchesBetweenExistingTabsWithoutRestartingSources() throws Exception {
         org.junit.Assume.assumeFalse(GraphicsEnvironment.isHeadless());
         File orders = new File(home.newFolder("orders"), "service.log");
         File billing = new File(home.newFolder("billing"), "service.log");
@@ -57,12 +57,12 @@ public class SourceNavigationTest {
             SwingUtilities.invokeAndWait(() -> {
                 var second = ui.getCurrentLogPanel();
                 second.setFindText("MSG ~= 'charged'");
-                var ssh = TextLogReceiver.ssh(
+                var ssh = TextLogSource.ssh(
                         "example.test",
                         "journalctl -u checks.service -f --grep private-token",
                         home.getRoot().toPath().resolve("private-key"),
                         ignored -> {});
-                ui.addReceiver(ssh);
+                ui.addSource(ssh);
                 var menu = sources(second);
                 assertNotNull("Open sources menu", menu);
                 var shortcut = KeyStroke.getKeyStroke(
@@ -96,7 +96,7 @@ public class SourceNavigationTest {
                 next.doClick(0);
                 next.getItem(2).doClick(0);
                 next.setPopupMenuVisible(false);
-                assertSame(ssh, ui.getCurrentLogPanel().getReceiver());
+                assertSame(ssh, ui.getCurrentLogPanel().getLogSource());
                 assertFalse(ssh.isRunning());
                 ui.getTabbedPane().remove(first);
                 var remaining = sources(ui.getCurrentLogPanel());
@@ -110,7 +110,7 @@ public class SourceNavigationTest {
         } finally {
             SwingUtilities.invokeAndWait(() -> {
                 if (ui != null) {
-                    ui.getAllReceivers().forEach(r -> r.shutdown());
+                    ui.getSources().forEach(r -> r.shutdown());
                     ui.dispose();
                 }
             });

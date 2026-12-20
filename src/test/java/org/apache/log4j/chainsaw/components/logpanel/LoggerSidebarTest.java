@@ -65,7 +65,7 @@ public class LoggerSidebarTest {
         try {
             if (ui != null)
                 SwingUtilities.invokeAndWait(() -> {
-                    ui.getAllReceivers().forEach(r -> r.shutdown());
+                    ui.getSources().forEach(r -> r.shutdown());
                     ui.dispose();
                 });
         } finally {

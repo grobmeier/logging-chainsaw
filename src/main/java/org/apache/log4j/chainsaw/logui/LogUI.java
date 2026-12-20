@@ -33,10 +33,8 @@ import javax.swing.event.EventListenerList;
 import org.apache.commons.configuration2.AbstractConfiguration;
 import org.apache.log4j.chainsaw.*;
 import org.apache.log4j.chainsaw.components.about.ChainsawAbout;
-import org.apache.log4j.chainsaw.components.elements.SmallButton;
 import org.apache.log4j.chainsaw.components.logpanel.LogPanel;
 import org.apache.log4j.chainsaw.components.tabbedpane.ChainsawTabbedPane;
-import org.apache.log4j.chainsaw.components.tutorial.TutorialFrame;
 import org.apache.log4j.chainsaw.components.welcome.WelcomePanel;
 import org.apache.log4j.chainsaw.dnd.FileDnDTarget;
 import org.apache.log4j.chainsaw.help.HelpManager;
@@ -44,10 +42,8 @@ import org.apache.log4j.chainsaw.icons.ChainsawIcons;
 import org.apache.log4j.chainsaw.logevents.ChainsawLoggingEvent;
 import org.apache.log4j.chainsaw.osx.OSXIntegration;
 import org.apache.log4j.chainsaw.prefs.SettingsManager;
-import org.apache.log4j.chainsaw.receiver.ChainsawReceiver;
-import org.apache.log4j.chainsaw.receiver.ChainsawReceiverFactory;
-import org.apache.log4j.chainsaw.receiver.TextLogReceiver;
-import org.apache.log4j.chainsaw.zeroconf.ZeroConfPlugin;
+import org.apache.log4j.chainsaw.source.JavaLayout;
+import org.apache.log4j.chainsaw.source.TextLogSource;
 import org.apache.log4j.rule.ExpressionRule;
 import org.apache.log4j.rule.Rule;
 import org.apache.logging.log4j.LogManager;
@@ -56,11 +52,11 @@ import org.apache.logging.log4j.Logger;
 /**
  * The main entry point for Chainsaw, this class represents the first frame
  * that is used to display a Welcome panel, and any other panels that are
- * generated because Logging Events are streamed via a Receiver, or other
+ * generated because Logging Events are streamed via a source, or other
  * mechanism.
  * <p>
  * NOTE: Some of Chainsaw's application initialization should be performed prior
- * to activating receivers and the logging framework used to perform self-logging.
+ * to activating sources and the logging framework used to perform self-logging.
  * <p>
  * DELAY as much as possible the logging framework initialization process,
  * currently initialized by the creation of a ChainsawAppenderHandler.
@@ -79,7 +75,6 @@ public class LogUI extends JFrame {
     private WelcomePanel welcomePanel;
     private ChainsawTabbedPane tabbedPane;
     private ChainsawAbout aboutBox;
-    public TutorialFrame tutorialFrame;
     private final List<LogPanel> identifierPanels = new ArrayList<>();
 
     private JToolBar toolbar;
@@ -89,9 +84,7 @@ public class LogUI extends JFrame {
     private final Map<String, Component> panelMap = new HashMap<>();
     public ChainsawAppender chainsawAppender;
     private SettingsManager settingsManager;
-    private final List<ChainsawReceiver> receivers = new ArrayList<>();
-    private final List<ReceiverEventListener> receiverListeners = new ArrayList<>();
-    private final ZeroConfPlugin zeroConf = new ZeroConfPlugin();
+    private final List<TextLogSource> sources = new ArrayList<>();
 
     /**
      * Clients can register a ShutdownListener to be notified when the user has
@@ -122,7 +115,7 @@ public class LogUI extends JFrame {
             setIconImage(new ImageIcon(ChainsawIcons.WINDOW_ICON).getImage());
         }
 
-        shutdownManager = new ShutdownManager(this, configuration, receivers, shutdownListenerList);
+        shutdownManager = new ShutdownManager(this, configuration, sources, shutdownListenerList);
     }
 
     /**
@@ -167,8 +160,7 @@ public class LogUI extends JFrame {
                 panelMap,
                 settingsManager,
                 applicationPreferenceModel,
-                statusBar,
-                zeroConf);
+                statusBar);
 
         OSXIntegration.init(this);
     }
@@ -189,12 +181,17 @@ public class LogUI extends JFrame {
     }
 
     public void openLogFile(File file, boolean follow) {
+        openLogFile(file, follow, null);
+    }
+
+    public void openLogFile(File file, boolean follow, JavaLayout layout) {
         if (!file.isFile() || !file.canRead()) {
             JOptionPane.showMessageDialog(this, "Select a readable log file.", "Open log", JOptionPane.WARNING_MESSAGE);
             return;
         }
-        TextLogReceiver receiver = new TextLogReceiver(file.toPath(), follow, this::streamStatus);
-        openTextLog(receiver, receiver.isLive() ? "Following " : "Reading ");
+        TextLogSource source = new TextLogSource(file.toPath(), follow, this::streamStatus);
+        source.setLayout(layout);
+        openTextLog(source, source.isLive() ? "Following " : "Reading ");
     }
 
     public void streamSsh(String host, String command) {
@@ -206,36 +203,41 @@ public class LogUI extends JFrame {
     }
 
     public void streamSsh(String host, String command, File identity, String bookmark) {
+        streamSsh(host, command, identity, bookmark, null);
+    }
+
+    public void streamSsh(String host, String command, File identity, String bookmark, JavaLayout layout) {
         if (identity != null && (!identity.isFile() || !identity.canRead())) {
             throw new IllegalArgumentException("Select a readable SSH identity file.");
         }
         java.nio.file.Path key = identity == null ? null : identity.toPath();
-        TextLogReceiver receiver = bookmark == null
-                ? TextLogReceiver.ssh(host, command, key, this::streamStatus)
-                : TextLogReceiver.journal(host, command, key, this::streamStatus);
+        TextLogSource source = bookmark == null
+                ? TextLogSource.ssh(host, command, key, this::streamStatus)
+                : TextLogSource.journal(host, command, key, this::streamStatus);
         if (bookmark != null) {
-            receiver.setName(bookmark + " · " + receiver.getName());
+            source.setName(bookmark + " · " + source.getName());
         }
-        openTextLog(receiver, "Starting SSH for ");
+        source.setLayout(layout);
+        openTextLog(source, "Starting SSH for ");
     }
 
-    private void openTextLog(TextLogReceiver receiver, String action) {
-        String base = receiver.getName();
+    private void openTextLog(TextLogSource source, String action) {
+        String base = source.getName();
         int suffix = 2;
-        while (panelMap.containsKey(receiver.getName()) || tabbedPane.indexOfTab(receiver.getName()) >= 0) {
-            receiver.setName(base + " (" + suffix++ + ")");
+        while (panelMap.containsKey(source.getName()) || tabbedPane.indexOfTab(source.getName()) >= 0) {
+            source.setName(base + " (" + suffix++ + ")");
         }
-        if (receiver.isLive()) {
-            AbstractConfiguration settings = settingsManager.getSettingsForReceiverTab(receiver.getName());
+        if (source.isLive()) {
+            AbstractConfiguration settings = settingsManager.getTabSettings(source.getName());
             if (!settings.containsKey("cyclic")) {
                 settings.setProperty("cyclic", true);
             }
         }
-        addReceiver(receiver);
+        addSource(source);
         EventQueue.invokeLater(() -> {
-            tabbedPane.setSelectedComponent(panelMap.get(receiver.getName()));
-            statusBar.setMessage(action + receiver.getName());
-            receiver.start();
+            tabbedPane.setSelectedComponent(panelMap.get(source.getName()));
+            statusBar.setMessage(action + source.getName());
+            source.start();
             chainsawToolBarAndMenus.stateChange();
         });
     }
@@ -247,38 +249,35 @@ public class LogUI extends JFrame {
         });
     }
 
-    private TextLogReceiver currentStream() {
+    private TextLogSource currentStream() {
         LogPanel panel = getCurrentLogPanel();
-        if (panel != null && panel.getReceiver() instanceof TextLogReceiver) {
-            return (TextLogReceiver) panel.getReceiver();
-        }
-        return null;
+        return panel == null ? null : panel.getLogSource();
     }
 
     public String getStreamStatus() {
-        TextLogReceiver stream = currentStream();
+        TextLogSource stream = currentStream();
         return stream == null ? "" : stream.getStreamStatus();
     }
 
     public boolean isReading() {
-        TextLogReceiver stream = currentStream();
+        TextLogSource stream = currentStream();
         return stream != null && stream.isRunning();
     }
 
     public boolean canReconnect() {
-        TextLogReceiver stream = currentStream();
+        TextLogSource stream = currentStream();
         return stream != null && stream.isJournal();
     }
 
     public void reconnectJournal() {
-        TextLogReceiver stream = currentStream();
+        TextLogSource stream = currentStream();
         if (stream != null) {
             stream.reconnect();
         }
     }
 
     public void stopReading() {
-        TextLogReceiver stream = currentStream();
+        TextLogSource stream = currentStream();
         if (stream != null) {
             stream.shutdown();
         }
@@ -289,29 +288,6 @@ public class LogUI extends JFrame {
      */
     private void setupHelpSystem() {
         welcomePanel = new WelcomePanel();
-
-        tutorialFrame = new TutorialFrame(receivers, receiverListeners, this, statusBar);
-
-        JToolBar tb = welcomePanel.getToolbar();
-        JButton help = new SmallButton.Builder()
-                .iconUrl(ChainsawIcons.HELP)
-                .action(tutorialFrame::setupTutorial)
-                .shortDescription("Tutorial")
-                .build();
-
-        tb.add(help);
-
-        tb.addSeparator();
-
-        JButton exampleButton = new SmallButton.Builder()
-                .iconUrl(ChainsawIcons.HELP)
-                .action(() -> HelpManager.getInstance().setHelpURL(ChainsawConstants.EXAMPLE_CONFIG_URL))
-                .name("View example Receiver configuration")
-                .shortDescription("Displays an example Log4j configuration file with several Receivers defined.")
-                .build();
-
-        tb.add(exampleButton);
-        tb.add(Box.createHorizontalGlue());
 
         /*
          * Setup a listener on the HelpURL property and automatically change the WelcomePages URL
@@ -395,7 +371,7 @@ public class LogUI extends JFrame {
         getContentPane().add(toolbar, BorderLayout.NORTH);
         getContentPane().add(statusBar, BorderLayout.SOUTH);
 
-        createReceiversPanel(panePanel);
+        getContentPane().add(panePanel, BorderLayout.CENTER);
 
         addWindowListener(new WindowAdapter() {
             public void windowClosing(WindowEvent event) {
@@ -433,9 +409,6 @@ public class LogUI extends JFrame {
             displayPanel(ChainsawTabbedPane.WELCOME_TAB, false);
         }
 
-        if (!configuration.getBoolean("displayZeroconfTab", true)) {
-            displayPanel(ChainsawTabbedPane.ZEROCONF, false);
-        }
         chainsawToolBarAndMenus.stateChange();
     }
 
@@ -452,12 +425,6 @@ public class LogUI extends JFrame {
         tabPopup.add(showHiddenTabsAction);
 
         return new PopupListener(tabPopup);
-    }
-
-    private void createReceiversPanel(JPanel panePanel) {
-        LogUiReceiversPanel logUiReceiversPanel = new LogUiReceiversPanel(
-                settingsManager, applicationPreferenceModel, receivers, this, statusBar, panePanel);
-        getContentPane().add(logUiReceiversPanel.getMainReceiverSplitPane(), BorderLayout.CENTER);
     }
 
     public void createCustomExpressionLogPanel(String ident) {
@@ -481,11 +448,8 @@ public class LogUI extends JFrame {
     }
 
     public void buildChainsawLogPanel() {
-        if (chainsawAppender != null) {
-            logUIPanelBuilder.buildLogPanel(false, "Chainsaw", chainsawAppender.getReceiver());
-        } else {
-            logUIPanelBuilder.buildLogPanel(false, "Chainsaw", null);
-        }
+        LogPanel internal = logUIPanelBuilder.buildLogPanel(false, "Chainsaw", null);
+        if (chainsawAppender != null) chainsawAppender.setBatchListener(internal);
     }
 
     public void addWelcomePanel() {
@@ -545,10 +509,6 @@ public class LogUI extends JFrame {
      * Exits the application, ensuring Settings are saved.
      */
     public boolean exit() {
-        for (ChainsawReceiver rx : receivers) {
-            settingsManager.saveSettingsForReceiver(rx);
-        }
-
         for (Component comp : panelMap.values()) {
             if (comp instanceof LogPanel) {
                 ((LogPanel) comp).saveSettings();
@@ -557,44 +517,6 @@ public class LogUI extends JFrame {
 
         settingsManager.saveAllSettings();
         return shutdownManager.shutdown();
-    }
-
-    public void loadReceiver() {
-        Runnable r = () -> {
-            JFileChooser jfc = new JFileChooser(SettingsManager.getSettingsDirectory());
-            int returnVal = jfc.showOpenDialog(this);
-            if (returnVal != JFileChooser.APPROVE_OPTION) {
-                return;
-            }
-
-            logger.debug("Load file {}", jfc.getSelectedFile());
-
-            // Create the receiver
-            String fileToLoad = jfc.getSelectedFile().getName();
-            String receiverName = fileToLoad.split("-")[0];
-            AbstractConfiguration config = settingsManager.getSettingsForReceiverTab(receiverName);
-            String typeToLoad = config.getString("receiver.type");
-            ServiceLoader<ChainsawReceiverFactory> sl = ServiceLoader.load(ChainsawReceiverFactory.class);
-
-            for (ChainsawReceiverFactory crFactory : sl) {
-                if (crFactory.getReceiverName().equals(typeToLoad)) {
-                    ChainsawReceiver rx = crFactory.create();
-                    rx.setName(receiverName);
-                    try {
-                        settingsManager.loadSettingsForReceiver(rx);
-                    } catch (IllegalArgumentException ex) {
-                        JOptionPane.showMessageDialog(
-                                this, ex.getMessage(), "Cannot load receiver", JOptionPane.ERROR_MESSAGE);
-                        return;
-                    }
-                    addReceiver(rx);
-
-                    rx.start();
-                }
-            }
-        };
-
-        SwingUtilities.invokeLater(r);
     }
 
     Map<String, Boolean> getPanels() {
@@ -660,21 +582,13 @@ public class LogUI extends JFrame {
         return getCurrentLogPanel() != null && getCurrentLogPanel().isLogTreeVisible();
     }
 
-    public void addReceiver(ChainsawReceiver rx) {
-        receivers.add(rx);
-        logUIPanelBuilder.buildLogPanel(false, rx.getName(), rx);
-
-        for (ReceiverEventListener listen : receiverListeners) {
-            listen.receiverAdded(rx);
-        }
+    public void addSource(TextLogSource input) {
+        sources.add(input);
+        logUIPanelBuilder.buildLogPanel(false, input.getName(), input);
     }
 
-    public void addReceiverEventListener(ReceiverEventListener listener) {
-        receiverListeners.add(listener);
-    }
-
-    public List<ChainsawReceiver> getAllReceivers() {
-        return receivers;
+    public List<TextLogSource> getSources() {
+        return List.copyOf(sources);
     }
 
     /** @deprecated */
@@ -735,7 +649,7 @@ public class LogUI extends JFrame {
                 } else if (selectedComp instanceof WelcomePanel) {
                     currentName = ChainsawTabbedPane.WELCOME_TAB;
                 } else {
-                    currentName = ChainsawTabbedPane.ZEROCONF;
+                    return;
                 }
 
                 int count = tabbedPane.getTabCount();

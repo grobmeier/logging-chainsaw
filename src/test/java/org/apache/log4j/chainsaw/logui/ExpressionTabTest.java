@@ -87,7 +87,7 @@ public class ExpressionTabTest {
         } finally {
             SwingUtilities.invokeAndWait(() -> {
                 if (ui != null) {
-                    ui.getAllReceivers().forEach(receiver -> receiver.shutdown());
+                    ui.getSources().forEach(session -> session.shutdown());
                     ui.dispose();
                 }
             });

@@ -23,9 +23,9 @@ import java.awt.event.HierarchyEvent;
 import java.awt.event.KeyEvent;
 import javax.swing.*;
 import org.apache.log4j.chainsaw.components.tabbedpane.ChainsawTabbedPane;
-import org.apache.log4j.chainsaw.receiver.TextLogReceiver;
+import org.apache.log4j.chainsaw.source.TextLogSource;
 
-/** Navigate the current docked sources without creating or restarting receivers. */
+/** Navigate the current docked sources without creating or restarting sources. */
 final class SourceBar extends JPanel {
     private final JLabel location = new JLabel();
     private final JMenu sources = new JMenu("Sources");
@@ -60,9 +60,9 @@ final class SourceBar extends JPanel {
         });
     }
 
-    void showSource(TextLogReceiver receiver) {
+    void showSource(TextLogSource source) {
         location.putClientProperty("html.disable", Boolean.TRUE);
-        location.setText(receiver.getSourceDescription());
+        location.setText(source.getSourceDescription());
         location.setToolTipText(location.getText());
         setVisible(true);
         updateTab();
@@ -90,10 +90,10 @@ final class SourceBar extends JPanel {
             var component = tabs.getComponentAt(i);
             if (!(component instanceof LogPanel)) continue;
             var panel = (LogPanel) component;
-            if (!(panel.getReceiver() instanceof TextLogReceiver)) continue;
-            var receiver = (TextLogReceiver) panel.getReceiver();
+            if (panel.getLogSource() == null) continue;
+            var source = panel.getLogSource();
             String title = tabs.getTitleAt(i);
-            String label = receiver.getSourceDescription();
+            String label = source.getSourceDescription();
             if (!label.equals(title) && !label.startsWith(title + " · ")) {
                 label = title + "   ·   " + label;
             }

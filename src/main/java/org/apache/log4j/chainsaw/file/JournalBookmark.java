@@ -23,7 +23,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.Properties;
-import org.apache.log4j.chainsaw.receiver.TextLogReceiver;
+import org.apache.log4j.chainsaw.source.TextLogSource;
 
 final class JournalBookmark {
     final String name;
@@ -34,7 +34,7 @@ final class JournalBookmark {
 
     JournalBookmark(String name, String host, String units, String identity, boolean sudo) {
         validateName(name);
-        TextLogReceiver.validateSshHost(host);
+        TextLogSource.validateSshHost(host);
         String[] names = units.trim().split("[, ]+");
         for (String unit : names) {
             if (!unit.matches("[a-zA-Z0-9_][a-zA-Z0-9_.@-]*")) {

@@ -69,9 +69,22 @@ public class ToolbarTest {
                         sample.setEnabled(false);
                         assertFalse(java.util.Arrays.equals(dark, paint(sample, button.getDisabledIcon())));
                     }
-                    assertEquals(11, names.size());
+                    boolean bookmarks = false;
+                    for (int i = 0; i < ui.getJMenuBar().getMenuCount(); i++) {
+                        JMenu menu = ui.getJMenuBar().getMenu(i);
+                        if (menu == null) continue;
+                        if ("Bookmarks".equals(menu.getText())) bookmarks = true;
+                        for (Component entry : menu.getMenuComponents()) {
+                            if (entry instanceof JMenuItem)
+                                assertFalse(String.valueOf(((JMenuItem) entry).getText())
+                                        .contains("Receiver"));
+                        }
+                    }
+                    assertTrue(bookmarks);
+                    assertFalse(names.contains("Receivers"));
+                    assertEquals(10, names.size());
                 } finally {
-                    ui.getAllReceivers().forEach(receiver -> receiver.shutdown());
+                    ui.getSources().forEach(session -> session.shutdown());
                     ui.dispose();
                 }
             });

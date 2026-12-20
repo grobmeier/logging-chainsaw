@@ -26,6 +26,7 @@ import org.apache.log4j.chainsaw.icons.ChainsawIcons;
 import org.apache.log4j.chainsaw.logui.LogUI;
 import org.apache.log4j.chainsaw.osx.OSXIntegration;
 import org.apache.log4j.chainsaw.prefs.MRUFileList;
+import org.apache.log4j.chainsaw.source.JavaLayout;
 
 /**
  * The complete File Menu for the main GUI, containing
@@ -35,7 +36,6 @@ import org.apache.log4j.chainsaw.prefs.MRUFileList;
  * @author Scott Deboy &lt;sdeboy@apache.org&gt;
  */
 public class FileMenu extends JMenu {
-    private final Action loadReceiverAction;
     private final Action exitAction;
     private final Action loadLog4JAction;
     private final Action stopAction;
@@ -45,12 +45,6 @@ public class FileMenu extends JMenu {
     public FileMenu(final LogUI logUI) {
         super("File");
         setMnemonic(KeyEvent.VK_F);
-
-        loadReceiverAction = new AbstractAction("Load Receiver") {
-            public void actionPerformed(ActionEvent actionEvent) {
-                logUI.loadReceiver();
-            }
-        };
 
         loadLog4JAction = new AbstractAction("Open and Follow…", new ImageIcon(ChainsawIcons.FILE_OPEN)) {
             public void actionPerformed(ActionEvent e) {
@@ -62,7 +56,7 @@ public class FileMenu extends JMenu {
                 KeyStroke.getKeyStroke(
                         KeyEvent.VK_O, Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx()));
         loadLog4JAction.putValue(Action.SHORT_DESCRIPTION, "Open a text log and follow new lines");
-        stopAction = new AbstractAction("Stop Reading", new ImageIcon(ChainsawIcons.ICON_STOP_RECEIVER)) {
+        stopAction = new AbstractAction("Stop Reading", new ImageIcon(ChainsawIcons.ICON_STOP)) {
             public void actionPerformed(ActionEvent e) {
                 logUI.stopReading();
             }
@@ -105,7 +99,20 @@ public class FileMenu extends JMenu {
         });
         add(new AbstractAction("Stream over SSH…") {
             public void actionPerformed(ActionEvent e) {
-                openSshDialog(logUI);
+                openSshDialog(logUI, null);
+            }
+        });
+        add(new AbstractAction("Open with Java Layout…") {
+            public void actionPerformed(ActionEvent e) {
+                openWithLayout(logUI);
+            }
+        });
+        add(new AbstractAction("Use Automatic Detection for New Lines") {
+            public void actionPerformed(ActionEvent e) {
+                var panel = logUI.getCurrentLogPanel();
+                if (panel != null && panel.getLogSource() != null) {
+                    panel.getLogSource().setLayout(null);
+                }
             }
         });
         reconnectAction = new AbstractAction("Reconnect Journal") {
@@ -118,7 +125,6 @@ public class FileMenu extends JMenu {
         add(stopAction);
         add(saveAction);
         addSeparator();
-        add(loadReceiverAction);
 
         final JMenu mrulog4j = new JMenu("MRU...");
 
@@ -139,7 +145,41 @@ public class FileMenu extends JMenu {
         }
     }
 
-    private void openSshDialog(LogUI logUI) {
+    private void openWithLayout(LogUI logUI) {
+        LayoutPreview panel = new LayoutPreview();
+        String[] actions = {"Open File…", "Follow File…", "Stream over SSH…", "Cancel"};
+        while (true) {
+            int choice = JOptionPane.showOptionDialog(
+                    logUI,
+                    panel,
+                    "Preview Java Layout",
+                    JOptionPane.DEFAULT_OPTION,
+                    JOptionPane.PLAIN_MESSAGE,
+                    null,
+                    actions,
+                    actions[3]);
+            if (choice < 0 || choice == 3) return;
+            JavaLayout layout = panel.approvedLayout();
+            if (layout == null) {
+                JOptionPane.showMessageDialog(logUI, "Preview a matching sample first.");
+                continue;
+            }
+            if (choice == 2) {
+                openSshDialog(logUI, layout);
+                return;
+            }
+            JFileChooser chooser = new JFileChooser();
+            if (chooser.showOpenDialog(logUI) != JFileChooser.APPROVE_OPTION) return;
+            try {
+                logUI.openLogFile(chooser.getSelectedFile(), choice == 1, layout);
+                return;
+            } catch (IllegalArgumentException invalid) {
+                JOptionPane.showMessageDialog(logUI, invalid.getMessage());
+            }
+        }
+    }
+
+    private void openSshDialog(LogUI logUI, JavaLayout layout) {
         JTextField host = new JTextField(32);
         JTextField command = new JTextField("journalctl -f --no-pager");
         File[] identity = new File[1];
@@ -183,7 +223,7 @@ public class FileMenu extends JMenu {
                         "Run on Host")
                 == JOptionPane.OK_OPTION) {
             try {
-                logUI.streamSsh(host.getText().trim(), command.getText(), identity[0]);
+                logUI.streamSsh(host.getText().trim(), command.getText(), identity[0], null, layout);
                 return;
             } catch (IllegalArgumentException ex) {
                 JOptionPane.showMessageDialog(logUI, ex.getMessage(), "SSH", JOptionPane.WARNING_MESSAGE);

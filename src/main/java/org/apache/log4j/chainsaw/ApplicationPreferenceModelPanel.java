@@ -92,7 +92,6 @@ public class ApplicationPreferenceModelPanel extends AbstractPreferencePanel {
         private final JRadioButton bottomPlacement = new JRadioButton(" Bottom         ");
         private final JCheckBox statusBar = new JCheckBox(" Show Status bar ");
         private final JCheckBox toolBar = new JCheckBox(" Show Toolbar ");
-        private final JCheckBox receivers = new JCheckBox(" Show Receivers ");
         private final ButtonGroup lookAndFeelGroup = new ButtonGroup();
 
         private VisualsPrefPanel() {
@@ -113,8 +112,6 @@ public class ApplicationPreferenceModelPanel extends AbstractPreferencePanel {
 
             toolBar.addActionListener(e -> applicationPreferenceModel.setToolbarVisible(toolBar.isSelected()));
 
-            receivers.addActionListener(e -> applicationPreferenceModel.setReceiversVisible(receivers.isSelected()));
-
             //            uncommittedPreferenceModel.addPropertyChangeListener(
             //                "tabPlacement",
             //                evt -> {
@@ -131,11 +128,6 @@ public class ApplicationPreferenceModelPanel extends AbstractPreferencePanel {
             //            uncommittedPreferenceModel.addPropertyChangeListener(
             //                "toolbar",
             //                evt -> toolBar.setSelected((Boolean) evt.getNewValue()));
-            //
-            //            uncommittedPreferenceModel.addPropertyChangeListener(
-            //                "receivers",
-            //                evt -> receivers.setSelected(
-            //                    (Boolean) evt.getNewValue()));
             //
         }
 
@@ -169,7 +161,6 @@ public class ApplicationPreferenceModelPanel extends AbstractPreferencePanel {
 
             add(tabPlacementBox);
             add(statusBar);
-            add(receivers);
             add(toolBar);
 
             JPanel lfPanel = new JPanel(new GridLayout(0, 2));
@@ -241,7 +232,6 @@ public class ApplicationPreferenceModelPanel extends AbstractPreferencePanel {
 
         public void updateModel() {
             statusBar.setSelected(applicationPreferenceModel.isStatusBarVisible());
-            receivers.setSelected(applicationPreferenceModel.isReceiversVisible());
             toolBar.setSelected(applicationPreferenceModel.isToolbarVisible());
             configureTabPlacement(applicationPreferenceModel.getTabPlacement());
             restoreTheme();

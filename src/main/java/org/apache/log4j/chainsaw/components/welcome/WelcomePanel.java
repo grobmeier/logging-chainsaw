@@ -85,8 +85,6 @@ public class WelcomePanel extends JPanel {
             try {
                 urlStack.push(textInfo.getPage());
                 textInfo.setPage(url);
-                // not all pages displayed in the Welcome Panel are html-based (example receiver config is an xml
-                // file)..
                 JTextComponentFormatter.applySystemFontAndSize(textInfo);
                 urlToolbar.updateToolbar();
             } catch (IOException e) {

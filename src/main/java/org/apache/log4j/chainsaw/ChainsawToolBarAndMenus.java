@@ -40,7 +40,6 @@ import org.apache.log4j.chainsaw.osx.OSXIntegration;
  * @author Scott Deboy &lt;sdeboy@apache.org&gt;
  */
 public class ChainsawToolBarAndMenus implements ChangeListener {
-    private final JToggleButton showReceiversButton;
     private final Action changeModelAction;
     private final Action clearAction;
     private final Action toggleWelcomeVisibleAction;
@@ -60,7 +59,6 @@ public class ChainsawToolBarAndMenus implements ChangeListener {
     private final Action toggleToolbarAction;
     private final Action undockAction;
     private final Action customExpressionPanelAction;
-    private final JCheckBoxMenuItem toggleShowReceiversCheck = new JCheckBoxMenuItem();
     private final JCheckBoxMenuItem toggleShowToolbarCheck = new JCheckBoxMenuItem();
     private final JCheckBoxMenuItem toggleLogTreeMenuItem = new JCheckBoxMenuItem();
     private final JCheckBoxMenuItem toggleScrollToBottomMenuItem = new JCheckBoxMenuItem();
@@ -108,8 +106,6 @@ public class ChainsawToolBarAndMenus implements ChangeListener {
         pauseAction = createPauseAction();
         clearAction = createClearAction();
         undockAction = createUndockAction();
-        Action showReceiversAction = createShowReceiversAction();
-        showReceiversButton = new JToggleButton(showReceiversAction);
 
         toggleDetailPaneAction = createToggleDetailPaneAction();
         createMenuBar();
@@ -147,14 +143,6 @@ public class ChainsawToolBarAndMenus implements ChangeListener {
             if (evt.getPropertyName().equals(ApplicationPreferenceModel.STATUS_BAR_VISIBLE)) {
                 boolean value = (Boolean) evt.getPropertyValue();
                 toggleStatusBarCheck.setSelected(value);
-            }
-        });
-
-        applicationPreferenceModel.addEventListener(evt -> {
-            if (evt.getPropertyName().equals(ApplicationPreferenceModel.RECEIVERS_VISIBLE)) {
-                boolean value = (Boolean) evt.getPropertyValue();
-                showReceiversButton.setSelected(value);
-                toggleShowReceiversCheck.setSelected(value);
             }
         });
     }
@@ -453,7 +441,6 @@ public class ChainsawToolBarAndMenus implements ChangeListener {
 
         viewMenu.add(toggleShowToolbarCheck);
         viewMenu.add(toggleStatusBarCheck);
-        viewMenu.add(toggleShowReceiversCheck);
         viewMenu.add(menuShowWelcome);
         viewMenu.addSeparator();
         viewMenu.add(menuCustomExpressionPanel);
@@ -469,20 +456,6 @@ public class ChainsawToolBarAndMenus implements ChangeListener {
         JMenuItem about = new JMenuItem("About Chainsaw v2...");
         about.setMnemonic('A');
         about.addActionListener(e -> logui.showAboutBox());
-
-        Action startTutorial = new AbstractAction("Tutorial...", new ImageIcon(ChainsawIcons.HELP)) {
-            public void actionPerformed(ActionEvent e) {
-                logui.tutorialFrame.setupTutorial();
-            }
-        };
-
-        startTutorial.putValue(Action.SHORT_DESCRIPTION, "Starts the tutorial process");
-        helpMenu.add(startTutorial);
-
-        JMenu receiverHelp = new JMenu("Receiver JavaDoc");
-
-        helpMenu.add(receiverHelp);
-        helpMenu.addSeparator();
 
         helpMenu.add(new AbstractAction("Release Notes") {
             public void actionPerformed(ActionEvent e) {
@@ -570,25 +543,6 @@ public class ChainsawToolBarAndMenus implements ChangeListener {
 
         // TODO think of good mnemonics and HotKey for this action
         return showColorPanel;
-    }
-
-    private Action createShowReceiversAction() {
-        final Action action = new AbstractAction("Show Receivers") {
-            public void actionPerformed(ActionEvent arg0) {
-                // Since this action can be triggered from either a button
-                // or a check box, get the current value and invert it.
-                boolean currentValue = applicationPreferenceModel.isReceiversVisible();
-                applicationPreferenceModel.setReceiversVisible(!currentValue);
-            }
-        };
-
-        action.putValue(Action.MNEMONIC_KEY, KeyEvent.VK_E);
-        action.putValue(Action.SHORT_DESCRIPTION, "Shows the currently configured Log4j Receivers");
-        action.putValue(Action.ACCELERATOR_KEY, KeyStroke.getKeyStroke("F6"));
-        action.putValue(Action.SMALL_ICON, new ImageIcon(ChainsawIcons.ANIM_NET_CONNECT));
-        toggleShowReceiversCheck.setAction(action);
-
-        return action;
     }
 
     private Action createToggleDetailPaneAction() {
@@ -700,9 +654,6 @@ public class ChainsawToolBarAndMenus implements ChangeListener {
         ToolbarIcon.CLEAR.install(clearButton);
         toolbar.addSeparator();
 
-        ToolbarIcon.RECEIVERS.install(showReceiversButton);
-        toolbar.add(showReceiversButton);
-
         toolbar.add(Box.createHorizontalGlue());
         toolbar.add(streamStatus);
 
@@ -728,10 +679,8 @@ public class ChainsawToolBarAndMenus implements ChangeListener {
     }
 
     private void scanState() {
-        boolean showReceiversByDefault = applicationPreferenceModel.isReceiversVisible();
 
         toggleStatusBarCheck.setSelected(logui.isStatusBarVisible());
-        toggleShowReceiversCheck.setSelected(showReceiversByDefault);
 
         logTreePaneButton.setSelected(logui.isLogTreePanelVisible());
         LogPanel panel = logui.getCurrentLogPanel();
@@ -742,7 +691,6 @@ public class ChainsawToolBarAndMenus implements ChangeListener {
             scrollToBottomButton.setSelected(false);
             toggleDetailMenuItem.setSelected(false);
         }
-        showReceiversButton.setSelected(showReceiversByDefault);
         menuShowWelcome.setSelected(logui.getTabbedPane().containsWelcomePanel());
 
         /**

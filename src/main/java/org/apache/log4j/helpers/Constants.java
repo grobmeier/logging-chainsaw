@@ -40,10 +40,6 @@ public interface Constants {
      */
     String HOSTNAME_KEY = "hostname";
     /**
-     * receiver string literal.
-     */
-    String RECEIVER_NAME_KEY = "receiver";
-    /**
      * group string literal.
      */
     String GROUP_KEY = "group";

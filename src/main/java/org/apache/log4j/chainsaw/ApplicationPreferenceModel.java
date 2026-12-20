@@ -31,7 +31,6 @@ import org.apache.log4j.chainsaw.color.RuleColorizer;
  */
 public class ApplicationPreferenceModel {
 
-    public static final String SHOW_NO_RECEIVER_WARNING = "showNoReceiverWarning";
     public static final String IDENTIFIER_EXPRESSION = "identifierExpression";
     public static final String CYCLIC_BUFFER_SIZE = "cyclicBufferSize";
     public static final String TOOL_TIP_DISPLAY_MILLIS = "toolTipDisplayMillis";
@@ -42,13 +41,10 @@ public class ApplicationPreferenceModel {
     public static final String ALTERNATING_BACKGROUND_COLOR = "alternatingBackgroundColor";
     public static final String SEARCH_FOREGROUND_COLOR = "searchForegroundColor";
     public static final String SEARCH_BACKGROUND_COLOR = "searchBackgroundColor";
-    public static final String RECEIVERS_VISIBLE = "receiversVisible";
     public static final String TOOLBAR_VISIBLE = "toolbarVisible";
     public static final String LOOK_AND_FEEL_CLASS_NAME = "lookAndFeelClassName";
     public static final String CONFIRM_EXIT = "confirmExit";
     public static final String SHOW_SPLASH = "showSplash";
-    public static final String CONFIGURATION_URL = "configurationURL";
-    public static final String BYPASS_CONFIGURATION_URL = "bypassConfigurationURL";
     public static final String DEFAULT_COLUMN_NAMES = "defaultColumnNames";
     public static final String BYPASS_SEARCH_COLORS = "bypassSearchColors";
     private final AbstractConfiguration globalConfiguration;
@@ -64,8 +60,6 @@ public class ApplicationPreferenceModel {
 
     private final boolean bypassSearchColorsDefault = false;
     private final boolean statusBarVisibleDefault = true;
-    private final boolean receiversDefault = false;
-    private final boolean showNoReceiverWarningDefault = true;
     private final boolean isToolbarDefault = true;
     private final boolean confirmExitDefault = true;
     private final boolean showSplashDefault = true;
@@ -77,13 +71,6 @@ public class ApplicationPreferenceModel {
 
     public void addEventListener(EventListener<ConfigurationEvent> listener) {
         globalConfiguration.addEventListener(ConfigurationEvent.SET_PROPERTY, listener);
-    }
-
-    /**
-     * @return Returns the showNoReceiverWarning.
-     */
-    public final boolean isShowNoReceiverWarning() {
-        return globalConfiguration.getBoolean(SHOW_NO_RECEIVER_WARNING, showNoReceiverWarningDefault);
     }
 
     public final String getIdentifierExpression() {
@@ -111,27 +98,16 @@ public class ApplicationPreferenceModel {
     }
 
     /**
-     * @param newShowNoReceiverWarning The showNoReceiverWarning to set.
-     */
-    public final void setShowNoReceiverWarning(boolean newShowNoReceiverWarning) {
-        globalConfiguration.setProperty(SHOW_NO_RECEIVER_WARNING, newShowNoReceiverWarning);
-    }
-
-    /**
      * Takes another model and copies all the values into this model
      *
      * @param model
      */
     public void apply(ApplicationPreferenceModel model) {
         setIdentifierExpression(model.getIdentifierExpression());
-        setShowNoReceiverWarning(model.isShowNoReceiverWarning()
-                || (model.getConfigurationURL() == null
-                        || model.getConfigurationURL().trim().isEmpty()));
         setResponsiveness(model.getResponsiveness());
         setTabPlacement(model.getTabPlacement());
         setStatusBarVisible(model.isStatusBarVisible());
         setToolbarVisible(model.isToolbarVisible());
-        setReceiversVisible(model.isReceiversVisible());
         if (model.getLookAndFeelClassName() != null
                 && !model.getLookAndFeelClassName().trim().isEmpty()) {
             setLookAndFeelClassName(model.getLookAndFeelClassName());
@@ -143,10 +119,6 @@ public class ApplicationPreferenceModel {
         setShowSplash(model.isShowSplash());
         setToolTipDisplayMillis(model.getToolTipDisplayMillis());
         setCyclicBufferSize(model.getCyclicBufferSize());
-        // only set current config URL if bypass is null
-        if (model.getBypassConfigurationURL() == null) {
-            setConfigurationURL(model.getConfigurationURL());
-        }
         Color searchForeground = model.getSearchForegroundColor();
         Color searchBackground = model.getSearchBackgroundColor();
         if (searchForeground != null && searchBackground != null) {
@@ -256,20 +228,6 @@ public class ApplicationPreferenceModel {
     }
 
     /**
-     * @return Returns the receivers.
-     */
-    public final boolean isReceiversVisible() {
-        return globalConfiguration.getBoolean(RECEIVERS_VISIBLE, receiversDefault);
-    }
-
-    /**
-     * @param receiversVisible The receiversVisible to set.
-     */
-    public final void setReceiversVisible(boolean receiversVisible) {
-        globalConfiguration.setProperty(RECEIVERS_VISIBLE, receiversVisible);
-    }
-
-    /**
      * @return Returns the toolbar.
      */
     public final boolean isToolbarVisible() {
@@ -323,31 +281,6 @@ public class ApplicationPreferenceModel {
      */
     public final void setShowSplash(boolean showSplash) {
         globalConfiguration.setProperty(SHOW_SPLASH, showSplash);
-    }
-
-    /**
-     * @return Returns the configurationURL.
-     */
-    public final String getConfigurationURL() {
-        return globalConfiguration.getString(CONFIGURATION_URL, "");
-    }
-
-    public final String getBypassConfigurationURL() {
-        return globalConfiguration.getString(BYPASS_CONFIGURATION_URL, "");
-    }
-
-    /*
-     Set to null to un-bypass
-    */
-    public void setBypassConfigurationURL(String bypassConfigurationURL) {
-        globalConfiguration.setProperty(BYPASS_CONFIGURATION_URL, bypassConfigurationURL);
-    }
-
-    /**
-     * @param configurationURL The configurationURL to set.
-     */
-    public final void setConfigurationURL(String configurationURL) {
-        globalConfiguration.setProperty(CONFIGURATION_URL, configurationURL);
     }
 
     public void setDefaultColumnNames(List<String> defaultColumnNames) {

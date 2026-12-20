@@ -105,8 +105,7 @@ public class LogPanelPreferencePanel extends AbstractPreferencePanel {
             final JList columnList = new JList();
             columnList.setVisibleRowCount(17);
 
-            AbstractConfiguration readOnlyCombinedConfig =
-                    settingsManager.getCombinedSettingsForRecevierTab(tabIdentifier);
+            AbstractConfiguration readOnlyCombinedConfig = settingsManager.getCombinedTabSettings(tabIdentifier);
 
             //            String[] columnsOrder = readOnlyCombinedConfig.getStringArray( "table.columns.order" );
             //
@@ -195,7 +194,7 @@ public class LogPanelPreferencePanel extends AbstractPreferencePanel {
         private void initComponents() {
             setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
 
-            AbstractConfiguration config = settingsManager.getCombinedSettingsForRecevierTab(tabIdentifier);
+            AbstractConfiguration config = settingsManager.getCombinedTabSettings(tabIdentifier);
 
             JPanel dateFormatPanel = new JPanel();
             dateFormatPanel.setLayout(new BoxLayout(dateFormatPanel, BoxLayout.Y_AXIS));
@@ -431,7 +430,7 @@ public class LogPanelPreferencePanel extends AbstractPreferencePanel {
          * DOCUMENT ME!
          */
         private void initPanelComponents() {
-            AbstractConfiguration updatableTabConfig = settingsManager.getSettingsForReceiverTab(tabIdentifier);
+            AbstractConfiguration updatableTabConfig = settingsManager.getTabSettings(tabIdentifier);
 
             JTextComponentFormatter.applySystemFontAndSize(clearTableExpression);
             setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
@@ -471,7 +470,7 @@ public class LogPanelPreferencePanel extends AbstractPreferencePanel {
          * DOCUMENT ME!
          */
         private void setupListeners() {
-            AbstractConfiguration tabConfig = settingsManager.getSettingsForReceiverTab(tabIdentifier);
+            AbstractConfiguration tabConfig = settingsManager.getTabSettings(tabIdentifier);
 
             wrapMessage.addActionListener(e -> logPanelPreferenceModel.setWrapMessage(wrapMessage.isSelected()));
 

@@ -690,7 +690,7 @@ public final class LoggerNameTreePanel extends JPanel implements LoggerNameListe
 
         action.putValue(Action.NAME, "Edit filters/colors");
         action.putValue(Action.SHORT_DESCRIPTION, "Allows you to specify filters and coloring for this Logger");
-        action.putValue(Action.SMALL_ICON, new ImageIcon(ChainsawIcons.ICON_EDIT_RECEIVER));
+        action.putValue(Action.SMALL_ICON, new ImageIcon(ChainsawIcons.ICON_EDIT));
         action.setEnabled(false);
 
         return action;

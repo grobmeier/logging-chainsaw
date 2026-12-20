@@ -33,8 +33,7 @@ public enum ToolbarIcon implements Icon {
     TREE("Logger tree"),
     BOTTOM("Scroll to bottom"),
     PREFERENCES("Tab preferences"),
-    CLEAR("Clear events"),
-    RECEIVERS("Receivers");
+    CLEAR("Clear events");
 
     private final String label;
 
@@ -134,13 +133,6 @@ public enum ToolbarIcon implements Icon {
                     line(g, 5, 5, 6, 18, 14, 18, 15, 5);
                     g.drawLine(9, 9, 9, 14);
                     g.drawLine(11, 9, 11, 14);
-                    break;
-                case RECEIVERS:
-                    g.fillOval(8, 8, 4, 4);
-                    for (int radius : new int[] {5, 8}) {
-                        g.drawArc(10 - radius, 10 - radius, 2 * radius, 2 * radius, -46, 92);
-                        g.drawArc(10 - radius, 10 - radius, 2 * radius, 2 * radius, 134, 92);
-                    }
                     break;
             }
         } finally {

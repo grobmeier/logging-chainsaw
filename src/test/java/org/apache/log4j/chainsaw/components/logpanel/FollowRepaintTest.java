@@ -150,7 +150,7 @@ public class FollowRepaintTest {
             SwingUtilities.invokeAndWait(() -> {
                 RepaintManager.setCurrentManager(previous);
                 if (ui != null) {
-                    ui.getAllReceivers().forEach(receiver -> receiver.shutdown());
+                    ui.getSources().forEach(session -> session.shutdown());
                     ui.dispose();
                 }
             });

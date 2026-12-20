@@ -81,7 +81,7 @@ public class LogLayoutTest {
                 savedHeight[0] = detail.getBottomComponent().getHeight();
                 panel.saveSettings();
                 settings.saveAllSettings();
-                ui.getAllReceivers().forEach(r -> r.shutdown());
+                ui.getSources().forEach(r -> r.shutdown());
                 ui.dispose();
             });
             SwingUtilities.invokeAndWait(() -> {
@@ -100,7 +100,7 @@ public class LogLayoutTest {
         } finally {
             SwingUtilities.invokeAndWait(() -> {
                 if (ui != null) {
-                    ui.getAllReceivers().forEach(r -> r.shutdown());
+                    ui.getSources().forEach(r -> r.shutdown());
                     ui.dispose();
                 }
             });

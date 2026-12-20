@@ -58,6 +58,7 @@ public class FileSaveActionTest {
             expect("INFO app - hidden", "WARN app - slow", "ERROR app - failed");
             String[] label = new String[1];
             SwingUtilities.invokeAndWait(() -> {
+                assertEquals(-1, ui.getTabbedPane().indexOfTab("Zeroconf"));
                 label[0] = ui.getCurrentLogPanel()
                         .getFilteredEvents()
                         .get(0)
@@ -66,7 +67,7 @@ public class FileSaveActionTest {
                 ui.createCustomExpressionLogPanel("PROP.SOURCE == '" + label[0] + "'");
             });
             SwingUtilities.invokeAndWait(
-                    () -> assertNull(ui.getCurrentLogPanel().getReceiver()));
+                    () -> assertNull(ui.getCurrentLogPanel().getLogSource()));
             expect("INFO app - hidden", "WARN app - slow", "ERROR app - failed");
             SwingUtilities.invokeAndWait(() -> {
                 JTable table = findTable(ui.getCurrentLogPanel(), 3);
@@ -113,7 +114,7 @@ public class FileSaveActionTest {
             System.setProperty("user.home", originalHome);
             SwingUtilities.invokeAndWait(() -> {
                 if (ui != null) {
-                    ui.getAllReceivers().forEach(receiver -> receiver.shutdown());
+                    ui.getSources().forEach(session -> session.shutdown());
                     ui.dispose();
                 }
             });

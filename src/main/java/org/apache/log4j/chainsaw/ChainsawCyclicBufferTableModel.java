@@ -44,10 +44,6 @@ import org.apache.logging.log4j.Logger;
  * A CyclicBuffer implementation of the EventContainer.
  * <p>
  * NOTE:  This implementation prevents duplicate rows from being added to the model.
- * <p>
- * Ignoring duplicates was added to support receivers which may attempt to deliver the same
- * event more than once but can be safely ignored (for example, the database receiver
- * when set to retrieve in a loop).
  *
  * @author Paul Smith &lt;psmith@apache.org&gt;
  * @author Scott Deboy &lt;sdeboy@apache.org&gt;

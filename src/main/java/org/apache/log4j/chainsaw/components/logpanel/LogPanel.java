@@ -53,8 +53,7 @@ import org.apache.log4j.chainsaw.logevents.ChainsawLoggingEvent;
 import org.apache.log4j.chainsaw.logevents.Level;
 import org.apache.log4j.chainsaw.prefs.Profileable;
 import org.apache.log4j.chainsaw.prefs.SettingsManager;
-import org.apache.log4j.chainsaw.receiver.ChainsawReceiver;
-import org.apache.log4j.chainsaw.receiver.TextLogReceiver;
+import org.apache.log4j.chainsaw.source.TextLogSource;
 import org.apache.log4j.helpers.Constants;
 import org.apache.log4j.rule.ColorRule;
 import org.apache.log4j.rule.ExpressionRule;
@@ -173,7 +172,7 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
     private boolean searchResultsDisplayed;
     private ColorizedEventAndSearchMatchThumbnail colorizedEventAndSearchMatchThumbnail;
     private EventTimeDeltaMatchThumbnail eventTimeDeltaMatchThumbnail;
-    private ChainsawReceiver receiver;
+    private TextLogSource source;
     private final JLabel retentionWarning = new JLabel();
     private final SourceBar sourceBar = new SourceBar();
     private ChainsawEventBatchListener batchListener;
@@ -197,7 +196,7 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
 
         this.identifier = identifier;
         this.applicationPreferenceModel = applicationPreferenceModel;
-        logPanelPreferenceModel = new LogPanelPreferenceModel(settingsManager.getSettingsForReceiverTab(identifier));
+        logPanelPreferenceModel = new LogPanelPreferenceModel(settingsManager.getTabSettings(identifier));
         this.statusBar = statusBar;
         this.currentColorizer = globalRuleColorizer;
         this.globalColorizer = globalRuleColorizer;
@@ -869,10 +868,7 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
             col.setHeaderValue(e.getKey());
 
             boolean showColumn = "SERVICE".equals(e.getKey())
-                    || ("SOURCE".equals(e.getKey())
-                            && (receiver == null
-                                    || (receiver instanceof TextLogReceiver
-                                            && ((TextLogReceiver) receiver).isSnapshotArchive())));
+                    || ("SOURCE".equals(e.getKey()) && (source == null || source.isSnapshotArchive()));
             if (showColumn) {
                 col.setPreferredWidth(245);
                 col.setWidth(245);
@@ -1084,7 +1080,7 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
             }
         };
 
-        Action editDetailAction = new AbstractAction("Edit...", new ImageIcon(ChainsawIcons.ICON_EDIT_RECEIVER)) {
+        Action editDetailAction = new AbstractAction("Edit...", new ImageIcon(ChainsawIcons.ICON_EDIT)) {
             public void actionPerformed(ActionEvent e) {
                 layoutEditorPane.setConversionPattern(getDetailPaneConversionPattern());
                 layoutEditorPane.setDatetimeFormatter(getDetailPaneDatetimeFormat());
@@ -2829,27 +2825,18 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
         return findCombo.getEditor().getItem().toString();
     }
 
-    public ChainsawReceiver getReceiver() {
-        return receiver;
+    public TextLogSource getLogSource() {
+        return source;
     }
 
     public void setBatchListener(ChainsawEventBatchListener listener) {
         batchListener = listener;
     }
 
-    public void setReceiver(ChainsawReceiver rx) {
-        receiver = rx;
-        if (rx instanceof TextLogReceiver) {
-            sourceBar.showSource((TextLogReceiver) rx);
-        } else {
-            sourceBar.setVisible(false);
-        }
-        receiver.addPropertyChangeListener(((pce) -> {
-            if (pce.getPropertyName().equals("name")) {
-                //                this.identifier = pce.getNewValue();
-            }
-        }));
-        receiver.addChainsawEventBatchListener(this);
+    public void setLogSource(TextLogSource input) {
+        source = input;
+        sourceBar.showSource(input);
+        source.addChainsawEventBatchListener(this);
     }
 
     public void receiveChainsawEventBatch(List<ChainsawLoggingEvent> events) {

@@ -17,15 +17,10 @@
 package org.apache.log4j.chainsaw.prefs;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import java.beans.IntrospectionException;
-import java.beans.PropertyDescriptor;
 import java.io.File;
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Method;
 import java.net.URL;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.ServiceLoader;
 import org.apache.commons.configuration2.AbstractConfiguration;
 import org.apache.commons.configuration2.CombinedConfiguration;
 import org.apache.commons.configuration2.PropertiesConfiguration;
@@ -35,8 +30,6 @@ import org.apache.commons.configuration2.builder.fluent.Parameters;
 import org.apache.commons.configuration2.convert.DefaultListDelimiterHandler;
 import org.apache.commons.configuration2.ex.ConfigurationException;
 import org.apache.commons.configuration2.tree.OverrideCombiner;
-import org.apache.log4j.chainsaw.receiver.ChainsawReceiver;
-import org.apache.log4j.chainsaw.receiver.ChainsawReceiverFactory;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -60,9 +53,6 @@ public final class SettingsManager {
     private PropertiesConfiguration propertiesConfiguration;
     private FileBasedConfigurationBuilder<PropertiesConfiguration> builder;
     private Map<String, TabSettingsData> tabSettings;
-
-    private final Map<Class, PropertyDescriptor[]> classToProperties = new HashMap<>();
-    private final Map<Class, String> classToName = new HashMap<>();
 
     /**
      * Initialises the SettingsManager by loading the default Properties from
@@ -98,47 +88,24 @@ public final class SettingsManager {
         } catch (ConfigurationException ex) {
             logger.error(ex);
         }
-
-        ServiceLoader<ChainsawReceiverFactory> sl = ServiceLoader.load(ChainsawReceiverFactory.class);
-
-        for (ChainsawReceiverFactory crFactory : sl) {
-            ChainsawReceiver rx = crFactory.create();
-            try {
-                classToProperties.put(rx.getClass(), crFactory.getPropertyDescriptors());
-                classToName.put(rx.getClass(), crFactory.getReceiverName());
-            } catch (IntrospectionException ex) {
-                logger.error(ex);
-            }
-        }
-
-        // If we get here, it is likely that we have not opened the file.
-        // Force a save to create the file
-        //        try{
-        //            m_builder.save();
-        //            PropertiesConfiguration config = m_builder.getConfiguration();
-        //            m_configuration = config;
-        //            return;
-        //        }catch( ConfigurationException ex ){
-        //            ex.printStackTrace();
-        //        }
     }
 
     public AbstractConfiguration getGlobalConfiguration() {
         return propertiesConfiguration;
     }
 
-    public CombinedConfiguration getCombinedSettingsForRecevierTab(String identifier) {
+    public CombinedConfiguration getCombinedTabSettings(String identifier) {
         // Override combiner: nodes in the first structure take precedence over the second
         CombinedConfiguration combinedConfig = new CombinedConfiguration(new OverrideCombiner());
 
-        combinedConfig.addConfiguration(getSettingsForReceiverTab(identifier));
+        combinedConfig.addConfiguration(getTabSettings(identifier));
         combinedConfig.addConfiguration(getGlobalConfiguration());
 
         return combinedConfig;
     }
 
     @SuppressFBWarnings // TODO: loading files like this is dangerous - at least in web. see if we can do better
-    public AbstractConfiguration getSettingsForReceiverTab(String identifier) {
+    public AbstractConfiguration getTabSettings(String identifier) {
         if (tabSettings.containsKey(identifier)) {
             return tabSettings.get(identifier).tabSettings;
         }
@@ -146,7 +113,7 @@ public final class SettingsManager {
         // Either we don't contain the key, or we got an exception.  Regardless,
         // create a new configuration that we can use
         FileBasedBuilderParameters params = new Parameters().fileBased();
-        File f = new File(getSettingsDirectory(), identifier + "-receiver.properties");
+        File f = new File(getSettingsDirectory(), identifier + "-tab.properties");
 
         if (!f.exists()) {
             URL defaultPrefs =
@@ -209,53 +176,6 @@ public final class SettingsManager {
                 tabSettings.get(key).file.save();
             } catch (ConfigurationException ex) {
                 logger.error("Unable to save settings for {}", key);
-            }
-        }
-    }
-
-    public void saveSettingsForReceiver(ChainsawReceiver rx) {
-        PropertyDescriptor[] desc = classToProperties.get(rx.getClass());
-
-        if (desc == null) {
-            return;
-        }
-
-        AbstractConfiguration config = getSettingsForReceiverTab(rx.getName());
-
-        config.setProperty("receiver.type", classToName.get(rx.getClass()));
-
-        for (PropertyDescriptor d : desc) {
-            Method readMethod = d.getReadMethod();
-
-            try {
-                config.setProperty("receiver." + d.getDisplayName(), readMethod.invoke(rx));
-            } catch (IllegalAccessException | IllegalArgumentException | InvocationTargetException ex) {
-                logger.error(ex);
-            }
-        }
-    }
-
-    public void loadSettingsForReceiver(ChainsawReceiver rx) {
-        PropertyDescriptor[] desc = classToProperties.get(rx.getClass());
-
-        if (desc == null) {
-            return;
-        }
-
-        AbstractConfiguration config = getSettingsForReceiverTab(rx.getName());
-
-        for (PropertyDescriptor d : desc) {
-            Method writeMethod = d.getWriteMethod();
-
-            try {
-                writeMethod.invoke(rx, config.get(d.getPropertyType(), "receiver." + d.getDisplayName()));
-            } catch (InvocationTargetException ex) {
-                if (ex.getCause() instanceof IllegalArgumentException) {
-                    throw (IllegalArgumentException) ex.getCause();
-                }
-                logger.error(ex);
-            } catch (IllegalAccessException | IllegalArgumentException ex) {
-                logger.error(ex);
             }
         }
     }
