@@ -19,7 +19,6 @@ package org.apache.log4j.chainsaw.file;
 import java.io.IOException;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Path;
-import java.util.Arrays;
 import javax.swing.*;
 import org.apache.log4j.chainsaw.logui.LogUI;
 import org.apache.log4j.chainsaw.prefs.SettingsManager;
@@ -28,39 +27,103 @@ public final class JournalBookmarksMenu extends JMenu {
     private final Path directory =
             SettingsManager.getSettingsDirectory().toPath().resolve("journals");
     private final LogUI ui;
+    private final BookmarkLibrary library = new BookmarkLibrary(directory.getParent());
+    private final DockerMenu docker;
 
     public JournalBookmarksMenu(LogUI ui) {
         super("Bookmarks");
         this.ui = ui;
+        docker = new DockerMenu(ui, this::refresh);
         refresh();
     }
 
     private void refresh() {
         removeAll();
-        JMenu remove = new JMenu("Remove journal");
-        String[] files = directory.toFile().list((dir, file) -> file.endsWith(".properties"));
-        if (files != null) {
-            Arrays.sort(files);
-            for (String file : files) {
-                String name = file.substring(0, file.length() - ".properties".length());
-                try {
-                    JournalBookmark bookmark = JournalBookmark.load(directory, name);
-                    JMenuItem item = add(name);
-                    item.setToolTipText(bookmark.host + " · " + bookmark.units);
-                    item.addActionListener(event -> connect(bookmark));
-                    remove.add(name).addActionListener(event -> removeBookmark(bookmark));
-                } catch (IOException | IllegalArgumentException ex) {
-                    add("Unavailable journal · " + name).setEnabled(false);
-                }
-            }
+        var browse = add("Open bookmarks…");
+        browse.setAccelerator(KeyStroke.getKeyStroke(
+                java.awt.event.KeyEvent.VK_B,
+                java.awt.Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx()
+                        | java.awt.event.InputEvent.SHIFT_DOWN_MASK));
+        browse.addActionListener(event -> browse());
+        addSeparator();
+        for (var entry : library.entries()) {
+            if (!entry.favourite && entry.journal == null) continue;
+            var item = add((entry.favourite ? "★  " : "") + entry.name + " · " + entry.type);
+            item.setToolTipText(entry.target);
+            item.setEnabled(entry.journal != null || entry.docker != null || entry.file != null);
+            item.addActionListener(event -> open(entry));
         }
-        if (getItemCount() > 0) {
-            addSeparator();
-        }
+        if (getItemCount() > 2) addSeparator();
+        add("Add file…").addActionListener(event -> addFile());
         add("Add SSH journal…").addActionListener(event -> createBookmark());
-        add(new DockerMenu(ui));
-        if (remove.getItemCount() > 0) {
-            add(remove);
+        docker.refresh();
+        add(docker);
+    }
+
+    private void open(BookmarkLibrary.Entry entry) {
+        if (entry.journal != null) connect(entry.journal);
+        else if (entry.docker != null) docker.discover(entry.docker.context, entry.docker);
+        else ui.openLogFile(entry.file.toFile(), entry.follow);
+    }
+
+    private void browse() {
+        JDialog dialog = new JDialog(ui, "Bookmarks", true);
+        dialog.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
+        var menu = new JPopupMenu();
+        var panel = new BookmarkPanel(
+                library,
+                entry -> {
+                    dialog.dispose();
+                    open(entry);
+                },
+                menu,
+                this::refresh);
+        menu.add("Local file…").addActionListener(e -> {
+            addFile();
+            panel.reload();
+        });
+        menu.add("SSH journal…").addActionListener(e -> {
+            createBookmark();
+            panel.reload();
+        });
+        menu.add("Docker container…").addActionListener(e -> {
+            dialog.dispose();
+            docker.create();
+        });
+        dialog.setContentPane(panel);
+        dialog.getRootPane()
+                .registerKeyboardAction(
+                        e -> dialog.dispose(), KeyStroke.getKeyStroke("ESCAPE"), JComponent.WHEN_IN_FOCUSED_WINDOW);
+        dialog.pack();
+        dialog.setMinimumSize(new java.awt.Dimension(610, 340));
+        dialog.setLocationRelativeTo(ui);
+        dialog.setVisible(true);
+    }
+
+    private void addFile() {
+        JFileChooser chooser = new JFileChooser();
+        if (chooser.showOpenDialog(ui) != JFileChooser.APPROVE_OPTION) return;
+        var file = chooser.getSelectedFile();
+        String suggested =
+                file.getName().replaceAll("[^a-zA-Z0-9 _-]", " ").strip().replaceFirst("^[-_ ]+", "");
+        JTextField name = new JTextField(suggested.substring(0, Math.min(64, suggested.length())), 30);
+        JCheckBox follow = new JCheckBox("Follow new lines", true);
+        while (JOptionPane.showConfirmDialog(
+                        ui,
+                        new Object[] {"Bookmark name", name, follow},
+                        "Add file",
+                        JOptionPane.OK_CANCEL_OPTION,
+                        JOptionPane.PLAIN_MESSAGE)
+                == JOptionPane.OK_OPTION) {
+            try {
+                library.addFile(name.getText().strip(), file.toPath(), follow.isSelected());
+                refresh();
+                return;
+            } catch (FileAlreadyExistsException ex) {
+                error("Choose a different file bookmark name.");
+            } catch (IOException | IllegalArgumentException ex) {
+                error(ex.getMessage());
+            }
         }
     }
 
@@ -129,23 +192,7 @@ public final class JournalBookmarksMenu extends JMenu {
         }
     }
 
-    private void removeBookmark(JournalBookmark bookmark) {
-        if (JOptionPane.showConfirmDialog(
-                        ui,
-                        "Remove " + bookmark.name + " from Bookmarks?",
-                        "Remove journal",
-                        JOptionPane.OK_CANCEL_OPTION)
-                == JOptionPane.OK_OPTION) {
-            try {
-                bookmark.remove(directory);
-                refresh();
-            } catch (IOException ex) {
-                error(ex.getMessage());
-            }
-        }
-    }
-
     private void error(String message) {
-        JOptionPane.showMessageDialog(ui, message, "Journal bookmark", JOptionPane.WARNING_MESSAGE);
+        JOptionPane.showMessageDialog(ui, message, "Bookmarks", JOptionPane.WARNING_MESSAGE);
     }
 }

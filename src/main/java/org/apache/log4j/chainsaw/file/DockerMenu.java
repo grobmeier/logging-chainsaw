@@ -33,13 +33,15 @@ final class DockerMenu extends JMenu {
             SettingsManager.getSettingsDirectory().toPath().resolve("docker");
     private final LogUI ui;
 
-    DockerMenu(LogUI ui) {
+    private final Runnable changed;
+
+    DockerMenu(LogUI ui, Runnable changed) {
         super("Docker");
         this.ui = ui;
-        refresh();
+        this.changed = changed;
     }
 
-    private void refresh() {
+    void refresh() {
         removeAll();
         add("Add container…").addActionListener(e -> create());
         String[] files = directory.toFile().list((dir, file) -> file.endsWith(".properties"));
@@ -63,7 +65,7 @@ final class DockerMenu extends JMenu {
                         != JOptionPane.YES_OPTION) return;
                 try {
                     Files.delete(directory.resolve(file));
-                    refresh();
+                    changed.run();
                 } catch (IOException ex) {
                     error(ex.getMessage());
                 }
@@ -72,12 +74,13 @@ final class DockerMenu extends JMenu {
         add(remove);
     }
 
-    private void create() {
+    void create() {
         String context = JOptionPane.showInputDialog(ui, "Docker context name", "default");
         if (context != null) discover(context.trim(), null);
     }
 
-    private void discover(String context, DockerBookmark saved) {
+    void discover(String context, DockerBookmark saved) {
+        if (!isEnabled()) return;
         setEnabled(false);
         setText("Listing containers…");
         new SwingWorker<List<DockerBookmark.Container>, Void>() {
@@ -174,7 +177,7 @@ final class DockerMenu extends JMenu {
                         dialect,
                         pattern);
                 bookmark.save(directory);
-                refresh();
+                changed.run();
                 open(bookmark, selected);
                 return;
             } catch (FileAlreadyExistsException duplicate) {
