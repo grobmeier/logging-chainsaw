@@ -14,7 +14,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package org.apache.log4j.chainsaw.receiver;
+package org.apache.log4j.chainsaw.source;
 
 import com.owlike.genson.Genson;
 import java.nio.charset.StandardCharsets;
@@ -51,8 +51,10 @@ final class TextLogParser {
     String journalCursor;
     private final StringBuilder message = new StringBuilder();
     private Header pending;
+    private JulHeader julHeader;
+    private String julLevel;
 
-    private static final class Header {
+    static final class Header {
         final ChainsawLoggingEventBuilder builder;
         final int bodyOffset;
 
@@ -62,18 +64,53 @@ final class TextLogParser {
         }
     }
 
+    private final JavaLayout layout;
+
     TextLogParser(String source) {
+        this(source, null);
+    }
+
+    TextLogParser(String source, JavaLayout layout) {
+        this.layout = layout;
         this.source = source;
     }
 
     boolean hasPending() {
-        return pending != null;
+        return pending != null || julHeader != null;
     }
 
     // A header completes the previous event. Plain lines can be delivered immediately.
     void accept(String line, List<ChainsawLoggingEvent> output) {
         journalCursor = null;
-        if (line.stripLeading().startsWith("{")) {
+        if (julHeader != null) {
+            int colon = line.indexOf(':');
+            if (colon > 0 && colon <= 20) {
+                String label = line.substring(0, colon);
+                var builder = julHeader.event(label, source);
+                if (builder != null) {
+                    message.append(julHeader.line).append('\n');
+                    pending = new Header(builder, message.length());
+                    message.append(line);
+                    julLevel = label;
+                    julHeader = null;
+                    return;
+                }
+            }
+            finish(output);
+        }
+        if (layout == null) {
+            JulHeader candidate = JulHeader.parse(line);
+            if (candidate != null) {
+                finish(output);
+                julHeader = candidate;
+                return;
+            }
+        }
+        if (julLevel != null && line.isEmpty() && message.indexOf("\n", pending.bodyOffset) >= 0) {
+            finish(output);
+            return;
+        }
+        if (layout == null && line.stripLeading().startsWith("{")) {
             finish(output);
             ChainsawLoggingEvent event = jsonEntry(line);
             if (event == null) {
@@ -88,7 +125,7 @@ final class TextLogParser {
             return;
         }
 
-        Header header = header(line);
+        Header header = layout == null ? header(line) : layout.match(line);
         boolean throwable = JavaStackTrace.isThrowable(line);
         if (header == null
                 && pending != null
@@ -276,10 +313,24 @@ final class TextLogParser {
     }
 
     void finish(List<ChainsawLoggingEvent> output) {
-        if (pending != null) {
-            output.add(pending.builder
-                    .setMessage(message.toString(), pending.bodyOffset)
+        if (julHeader != null) {
+            output.add(new ChainsawLoggingEventBuilder()
+                    .setTimestamp(Instant.now())
+                    .setLogger(source)
+                    .setLevel(Level.INFO)
+                    .setMessage(julHeader.line)
                     .create());
+            julHeader = null;
+        }
+        if (pending != null) {
+            var event = pending.builder
+                    .setMessage(message.toString(), pending.bodyOffset)
+                    .create();
+            if (julLevel != null) {
+                event.setProperty("JUL_LEVEL", julLevel);
+                julLevel = null;
+            }
+            output.add(event);
             pending = null;
             message.setLength(0);
         }

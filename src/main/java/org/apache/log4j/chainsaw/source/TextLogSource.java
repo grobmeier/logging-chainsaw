@@ -14,7 +14,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package org.apache.log4j.chainsaw.receiver;
+package org.apache.log4j.chainsaw.source;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -29,11 +29,15 @@ import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import javax.swing.SwingUtilities;
+import org.apache.log4j.chainsaw.ChainsawEventBatchListener;
 import org.apache.log4j.chainsaw.logevents.ChainsawLoggingEvent;
 import org.apache.log4j.xml.XMLDecoder;
 
 /** A single tab with a local text file or the standard output of an SSH command. */
-public final class TextLogReceiver extends ChainsawReceiverSkeleton {
+public final class TextLogSource {
+    private String name;
+    private final List<ChainsawEventBatchListener> listeners = new ArrayList<>();
+
     private final String source;
     private final Path file;
     private final boolean follow;
@@ -41,13 +45,14 @@ public final class TextLogReceiver extends ChainsawReceiverSkeleton {
     private final ProcessBuilder command;
     private final Consumer<String> status;
     private final Function<String, ProcessBuilder> journalCommand;
+    private volatile JavaLayout layout;
     private volatile String cursor;
     private volatile String lastReceipt = "";
     private volatile Thread worker;
     private Process process;
     private volatile String streamStatus = "";
 
-    public TextLogReceiver(Path file, boolean follow, Consumer<String> status) {
+    public TextLogSource(Path file, boolean follow, Consumer<String> status) {
         this.file = file;
         String name = file.getFileName().toString().toLowerCase(Locale.ROOT);
         this.xmlSnapshot = name.endsWith(".xml") || name.endsWith(".zip");
@@ -59,16 +64,28 @@ public final class TextLogReceiver extends ChainsawReceiverSkeleton {
         source = sessionLabel(getName());
     }
 
-    public static TextLogReceiver ssh(String host, String command, Consumer<String> status) {
+    public void addChainsawEventBatchListener(ChainsawEventBatchListener listener) {
+        listeners.add(listener);
+    }
+
+    public String getName() {
+        return name;
+    }
+
+    public void setName(String name) {
+        this.name = name;
+    }
+
+    public static TextLogSource ssh(String host, String command, Consumer<String> status) {
         return ssh(host, command, null, status);
     }
 
-    public static TextLogReceiver ssh(String host, String command, Path identity, Consumer<String> status) {
-        return new TextLogReceiver("SSH " + host, sshCommand(host, command, identity), status);
+    public static TextLogSource ssh(String host, String command, Path identity, Consumer<String> status) {
+        return new TextLogSource("SSH " + host, sshCommand(host, command, identity), status);
     }
 
-    public static TextLogReceiver journal(String host, String command, Path identity, Consumer<String> status) {
-        return new TextLogReceiver(
+    public static TextLogSource journal(String host, String command, Path identity, Consumer<String> status) {
+        return new TextLogSource(
                 "SSH " + host,
                 sshCommand(host, command, identity),
                 status,
@@ -132,11 +149,11 @@ public final class TextLogReceiver extends ChainsawReceiverSkeleton {
         return ssh;
     }
 
-    TextLogReceiver(String name, ProcessBuilder command, Consumer<String> status) {
+    TextLogSource(String name, ProcessBuilder command, Consumer<String> status) {
         this(name, command, status, null);
     }
 
-    TextLogReceiver(
+    TextLogSource(
             String name,
             ProcessBuilder command,
             Consumer<String> status,
@@ -191,6 +208,14 @@ public final class TextLogReceiver extends ChainsawReceiverSkeleton {
         return worker != null;
     }
 
+    /** A null layout restores automatic detection for subsequent lines. */
+    public void setLayout(JavaLayout layout) {
+        if (layout != null && (xmlSnapshot || isJournal())) {
+            throw new IllegalArgumentException("Select a text file or a plain SSH command.");
+        }
+        this.layout = layout;
+    }
+
     public boolean isSnapshotArchive() {
         return xmlSnapshot;
     }
@@ -199,7 +224,6 @@ public final class TextLogReceiver extends ChainsawReceiverSkeleton {
         return follow || command != null;
     }
 
-    @Override
     public synchronized void start() {
         if (worker != null) {
             return;
@@ -212,7 +236,6 @@ public final class TextLogReceiver extends ChainsawReceiverSkeleton {
         worker.start();
     }
 
-    @Override
     public synchronized void shutdown() {
         if (worker != null) {
             worker.interrupt();
@@ -387,7 +410,8 @@ public final class TextLogReceiver extends ChainsawReceiverSkeleton {
     final class Lines {
         private final ByteArrayOutputStream partial = new ByteArrayOutputStream();
         private final List<ChainsawLoggingEvent> events = new ArrayList<>();
-        private final TextLogParser parser = new TextLogParser("No logger");
+        private JavaLayout activeLayout = layout;
+        private TextLogParser parser = new TextLogParser("No logger", activeLayout);
         private boolean receivedLine;
         private String batchCursor;
         private final Thread owner = Thread.currentThread();
@@ -439,6 +463,12 @@ public final class TextLogReceiver extends ChainsawReceiverSkeleton {
                 message = message.substring(0, message.length() - 1);
             }
             receivedLine = true;
+            JavaLayout selected = layout;
+            if (selected != activeLayout) {
+                parser.finish(events);
+                activeLayout = selected;
+                parser = new TextLogParser("No logger", selected);
+            }
             parser.accept(message, events);
             if (isJournal()) {
                 if (parser.journalCursor == null
@@ -466,8 +496,8 @@ public final class TextLogReceiver extends ChainsawReceiverSkeleton {
             events.clear();
             try {
                 SwingUtilities.invokeAndWait(() -> {
-                    if (worker == owner && !getPaused()) {
-                        deliverBatch(batch);
+                    if (worker == owner) {
+                        for (ChainsawEventBatchListener listener : listeners) listener.receiveChainsawEventBatch(batch);
                         if (isJournal() && worker == owner) {
                             cursor = batchCursor;
                             String receipt = " · last received "

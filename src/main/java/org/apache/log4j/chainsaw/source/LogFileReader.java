@@ -14,7 +14,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package org.apache.log4j.chainsaw.receiver;
+package org.apache.log4j.chainsaw.source;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -36,7 +36,7 @@ final class LogFileReader {
         this.path = path;
     }
 
-    void readAvailable(TextLogReceiver.Lines lines) throws IOException, InterruptedException {
+    void readAvailable(TextLogSource.Lines lines) throws IOException, InterruptedException {
         try {
             BasicFileAttributes attributes = Files.readAttributes(path, BasicFileAttributes.class);
             if (!attributes.isRegularFile()) {
