@@ -42,6 +42,18 @@ On other platforms, select **View → Show Application-wide Preferences…**.
 Select **Visuals**, then **FlatLaf Light**, **FlatLaf Dark** or a system theme.
 Click **OK** and restart Chainsaw. **Cancel** discards the pending theme change.
 
+## Bookmark Docker logs
+
+Make sure Chainsaw can find the Docker CLI on its PATH. Select **Bookmarks →
+Docker → Add container…**. Enter the Docker context name and choose a running
+container. Set the initial tail (1 to 10,000 lines), Follow and an optional
+Java layout. The default is 250 lines with Follow enabled.
+
+Reopening the bookmark looks up the container by name in the saved context.
+For Compose, you can track the project and service instead. Select a replica
+if several match. Chainsaw combines standard output and standard error for
+parsing. **Stop Reading** stops the log reader and leaves the container running.
+
 ## Preview a Java layout
 
 Select **File → Open with Java Layout…**. Choose Log4j 2 or Logback.
