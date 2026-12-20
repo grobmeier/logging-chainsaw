@@ -16,8 +16,10 @@
  */
 package org.apache.log4j.chainsaw.source;
 
+import java.nio.charset.StandardCharsets;
 import java.time.*;
 import java.time.format.DateTimeParseException;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -68,6 +70,20 @@ final class TextLogParser {
         return pending != null || julHeader != null;
     }
 
+    void accept(byte[] bytes, int start, int end, List<ChainsawLoggingEvent> output) {
+        if (layout == null) {
+            int first = start;
+            while (first < end && (bytes[first] == ' ' || bytes[first] == '\t' || bytes[first] == '\r')) first++;
+            if (first < end && bytes[first] == '{') {
+                // JsonCursor requires one complete byte array. Reuse an assembled line when possible.
+                byte[] line = start == 0 && end == bytes.length ? bytes : Arrays.copyOfRange(bytes, start, end);
+                acceptJson(line, output);
+                return;
+            }
+        }
+        accept(new String(bytes, start, end - start, StandardCharsets.UTF_8), output);
+    }
+
     // A header completes the previous event. Plain lines can be delivered immediately.
     void accept(String line, List<ChainsawLoggingEvent> output) {
         journalCursor = null;
@@ -100,17 +116,7 @@ final class TextLogParser {
             return;
         }
         if (layout == null && line.stripLeading().startsWith("{")) {
-            finish(output);
-            ChainsawLoggingEvent event = jsonEntry(line);
-            if (event == null) {
-                event = new ChainsawLoggingEventBuilder()
-                        .setTimestamp(Instant.now())
-                        .setLogger(source)
-                        .setLevel(Level.INFO)
-                        .setMessage(line)
-                        .create();
-            }
-            output.add(event);
+            acceptJson(line.getBytes(StandardCharsets.UTF_8), output);
             return;
         }
 
@@ -143,7 +149,22 @@ final class TextLogParser {
         message.append(line);
     }
 
-    private ChainsawLoggingEvent jsonEntry(String line) {
+    private void acceptJson(byte[] line, List<ChainsawLoggingEvent> output) {
+        journalCursor = null;
+        finish(output);
+        ChainsawLoggingEvent event = jsonEntry(line);
+        if (event == null) {
+            event = new ChainsawLoggingEventBuilder()
+                    .setTimestamp(Instant.now())
+                    .setLogger(source)
+                    .setLevel(Level.INFO)
+                    .setMessage(new String(line, StandardCharsets.UTF_8))
+                    .create();
+        }
+        output.add(event);
+    }
+
+    private ChainsawLoggingEvent jsonEntry(byte[] line) {
         try {
             Map<?, ?> fields = JsonLogReader.read(line);
             if (fields.containsKey("__REALTIME_TIMESTAMP")) {

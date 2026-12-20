@@ -75,8 +75,8 @@ final class JsonLogReader extends JsonCursor {
         this.input = input;
     }
 
-    static Map<String, Object> read(String line) {
-        var reader = new JsonLogReader(line.getBytes(StandardCharsets.UTF_8));
+    static Map<String, Object> read(byte[] line) {
+        var reader = new JsonLogReader(line);
         var fields = reader.object(FIELDS, 0);
         reader.finish();
         return fields;
