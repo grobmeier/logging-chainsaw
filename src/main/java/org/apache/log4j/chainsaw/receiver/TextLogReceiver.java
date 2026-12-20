@@ -25,6 +25,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import javax.swing.SwingUtilities;
@@ -33,6 +34,7 @@ import org.apache.log4j.xml.XMLDecoder;
 
 /** A single tab with a local text file or the standard output of an SSH command. */
 public final class TextLogReceiver extends ChainsawReceiverSkeleton {
+    private final String source;
     private final Path file;
     private final boolean follow;
     private final boolean xmlSnapshot;
@@ -54,6 +56,7 @@ public final class TextLogReceiver extends ChainsawReceiverSkeleton {
         this.journalCommand = null;
         this.status = status;
         setName(file.getFileName().toString());
+        source = sessionLabel(getName());
     }
 
     public static TextLogReceiver ssh(String host, String command, Consumer<String> status) {
@@ -70,6 +73,11 @@ public final class TextLogReceiver extends ChainsawReceiverSkeleton {
                 sshCommand(host, command, identity),
                 status,
                 remote -> sshCommand(host, remote, identity));
+    }
+
+    private static String sessionLabel(String name) {
+        return name.replaceAll("[^a-zA-Z0-9._ -]", "_") + " #"
+                + UUID.randomUUID().toString().substring(24);
     }
 
     static ProcessBuilder sshCommand(String host, String command) {
@@ -140,6 +148,8 @@ public final class TextLogReceiver extends ChainsawReceiverSkeleton {
         this.command = command;
         this.status = status;
         setName(name);
+        int separator = name.lastIndexOf('@');
+        source = sessionLabel(separator < 0 ? name : "SSH " + name.substring(separator + 1));
     }
 
     /** The input mode and location, independent of the current connection state. */
@@ -179,6 +189,10 @@ public final class TextLogReceiver extends ChainsawReceiverSkeleton {
 
     public boolean isRunning() {
         return worker != null;
+    }
+
+    public boolean isSnapshotArchive() {
+        return xmlSnapshot;
     }
 
     public boolean isLive() {
@@ -441,6 +455,11 @@ public final class TextLogReceiver extends ChainsawReceiverSkeleton {
         private void flush() throws InterruptedException {
             if (events.isEmpty()) {
                 return;
+            }
+            for (ChainsawLoggingEvent event : events) {
+                if (event.getProperty("SOURCE") == null) {
+                    event.setProperty("SOURCE", source);
+                }
             }
             // Wait for this batch before reading more, so a fast producer cannot flood the event queue.
             List<ChainsawLoggingEvent> batch = List.copyOf(events);
