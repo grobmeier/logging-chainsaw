@@ -21,6 +21,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.*;
 import java.time.format.DateTimeParseException;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -72,13 +73,19 @@ final class TextLogParser {
     // A header completes the previous event. Plain lines can be delivered immediately.
     void accept(String line, List<ChainsawLoggingEvent> output) {
         journalCursor = null;
-        if (line.startsWith("{") && line.contains("\"__REALTIME_TIMESTAMP\"")) {
-            ChainsawLoggingEvent event = journalEntry(line);
-            if (event != null) {
-                finish(output);
-                output.add(event);
-                return;
+        if (line.stripLeading().startsWith("{")) {
+            finish(output);
+            ChainsawLoggingEvent event = jsonEntry(line);
+            if (event == null) {
+                event = new ChainsawLoggingEventBuilder()
+                        .setTimestamp(Instant.now())
+                        .setLogger(source)
+                        .setLevel(Level.INFO)
+                        .setMessage(line)
+                        .create();
             }
+            output.add(event);
+            return;
         }
 
         Header header = header(line);
@@ -110,15 +117,104 @@ final class TextLogParser {
         message.append(line);
     }
 
-    private ChainsawLoggingEvent journalEntry(String line) {
-        Map<?, ?> fields;
-        long micros;
+    // Genson reads the first value even when another value follows on the same line.
+    private static boolean singleObject(String line) {
+        int depth = 0;
+        boolean quoted = false;
+        for (int i = 0; i < line.length(); i++) {
+            char c = line.charAt(i);
+            if (quoted && c == '\\') {
+                i++;
+            } else if (c == '"') {
+                quoted = !quoted;
+            } else if (!quoted && (c == '{' || c == '[')) {
+                if (++depth > 64) return false;
+            } else if (!quoted && (c == '}' || c == ']') && --depth == 0) {
+                return c == '}' && line.substring(i + 1).isBlank();
+            }
+        }
+        return false;
+    }
+
+    private ChainsawLoggingEvent jsonEntry(String line) {
+        if (!singleObject(line)) return null;
         try {
-            fields = JSON.deserialize(line, Map.class);
-            micros = Long.parseLong(String.valueOf(fields.get("__REALTIME_TIMESTAMP")));
+            Map<?, ?> fields = JSON.deserialize(line, Map.class);
+            if (fields.containsKey("__REALTIME_TIMESTAMP")) {
+                long micros = Long.parseLong(String.valueOf(fields.get("__REALTIME_TIMESTAMP")));
+                return journalEntry(fields, micros);
+            }
+            return fields.containsKey("@timestamp") ? ecsEntry(fields) : log4jEntry(fields);
         } catch (RuntimeException invalid) {
+            // Keep the original line when parsing or field conversion fails.
             return null;
         }
+    }
+
+    private static String ecsField(Map<?, ?> fields, String key) {
+        if (fields.containsKey(key)) return (String) fields.get(key);
+        Object value = fields;
+        for (String part : key.split("\\.")) {
+            if (!(value instanceof Map)) return null;
+            value = ((Map<?, ?>) value).get(part);
+        }
+        return (String) value;
+    }
+
+    private static ChainsawLoggingEvent ecsEntry(Map<?, ?> fields) {
+        String logger = ecsField(fields, "log.logger");
+        String severity = ecsField(fields, "log.level");
+        String message = (String) fields.get("message");
+        if (message == null || logger == null || severity == null) return null;
+        String stack = ecsField(fields, "error.stack_trace");
+        if (stack != null && !stack.isBlank()) message += "\n" + stack;
+        var builder = new ChainsawLoggingEventBuilder()
+                .setTimestamp(Instant.parse((String) fields.get("@timestamp")))
+                .setLevelFromString(severity.toUpperCase(Locale.ROOT))
+                .setLogger(logger)
+                .setThreadName(ecsField(fields, "process.thread.name"))
+                .setMessage(message);
+        for (String key : List.of("trace.id", "span.id", "transaction.id")) {
+            String value = ecsField(fields, key);
+            if (value != null) builder.addMDCEntry(key, value);
+        }
+        String service = ecsField(fields, "service.name");
+        if (service != null) builder.addMDCEntry("service.name", service);
+        var event = builder.create();
+        if (service != null) event.setProperty("SERVICE", service);
+        return event;
+    }
+
+    private static ChainsawLoggingEvent log4jEntry(Map<?, ?> fields) {
+        if (!(fields.get("message") instanceof String)
+                || !(fields.get("loggerName") instanceof String)
+                || !(fields.get("level") instanceof String)) return null;
+        Instant timestamp;
+        if (fields.get("instant") instanceof Map) {
+            Map<?, ?> instant = (Map<?, ?>) fields.get("instant");
+            long seconds = Long.parseLong(String.valueOf(instant.get("epochSecond")));
+            int nanos = Integer.parseInt(String.valueOf(instant.get("nanoOfSecond")));
+            if (nanos < 0 || nanos >= 1000000000) return null;
+            timestamp = Instant.ofEpochSecond(seconds, nanos);
+        } else {
+            timestamp = Instant.ofEpochMilli(Long.parseLong(String.valueOf(fields.get("timeMillis"))));
+        }
+        var builder = new ChainsawLoggingEventBuilder()
+                .setTimestamp(timestamp)
+                .setLevelFromString((String) fields.get("level"))
+                .setLogger((String) fields.get("loggerName"))
+                .setThreadName((String) fields.get("thread"))
+                .setMessage((String) fields.get("message"));
+        if (fields.get("contextMap") != null) {
+            Map<?, ?> context = (Map<?, ?>) fields.get("contextMap");
+            for (var entry : context.entrySet()) {
+                builder.addMDCEntry((String) entry.getKey(), (String) entry.getValue());
+            }
+        }
+        return builder.create();
+    }
+
+    private ChainsawLoggingEvent journalEntry(Map<?, ?> fields, long micros) {
         String text = journalMessage(fields.get("MESSAGE"));
         if (text == null && fields.get("__CURSOR") instanceof String) {
             text = "[Journal message unavailable]";
