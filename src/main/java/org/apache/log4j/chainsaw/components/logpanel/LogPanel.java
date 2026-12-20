@@ -157,6 +157,7 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
     private AutoFilterComboBox filterCombo;
     private AutoFilterComboBox findCombo;
     private JScrollPane eventsPane;
+    private boolean scrollPending;
     private int currentSearchMatchCount;
     private Rule clearTableExpressionRule;
     private ChainsawCyclicBufferTableModel searchModel;
@@ -971,6 +972,7 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
         findMarkerRule = ExpressionRule.getRule("prop." + ChainsawConstants.LOG4J_MARKER_COL_NAME + " exists");
 
         tableModel.addTableModelListener(e -> {
+            if (isScrollToBottom()) scrollToBottom();
             int currentRow = table.getSelectedRow();
             if (e.getFirstRow() <= currentRow && e.getLastRow() >= currentRow) {
                 // current row has changed - update
@@ -1841,10 +1843,18 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
     }
 
     private void scrollToBottom() {
-        // run this in an invokeLater block to ensure this action is enqueued to the end of the EDT
+        // Several model notifications can arrive before the table lays out the new rows.
+        if (scrollPending) return;
+        scrollPending = true;
         EventQueue.invokeLater(() -> {
-            int scrollRow = tableModel.getRowCount() - 1;
-            table.scrollToRow(scrollRow);
+            scrollPending = false;
+            int last = table.getRowCount() - 1;
+            if (!isScrollToBottom() || last < 0) return;
+            if (table.getSelectedRow() != last) table.setRowSelectionInterval(last, last);
+            Rectangle row = table.getCellRect(last, 0, true);
+            row.x = table.getVisibleRect().x;
+            row.width = 1;
+            table.scrollRectToVisible(row);
         });
     }
 
@@ -3522,6 +3532,7 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
             });
 
             tableModel.addTableModelListener(e -> {
+                boolean hadMarks = !primaryList.isEmpty() || !secondaryList.isEmpty();
                 int size = tableModel.getRowCount();
                 int first = Math.max(0, e.getFirstRow());
                 int last = Math.min(e.getLastRow(), size - 1);
@@ -3545,14 +3556,10 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
                     if (primaryMatches(mark)) primaryList.add(mark);
                     if (secondaryMatches(mark)) secondaryList.add(mark);
                 }
-                revalidate();
-                repaint();
-                // run this in an invokeLater block to ensure this action is enqueued to the end of the EDT
-                EventQueue.invokeLater(() -> {
-                    if (isScrollToBottom()) {
-                        scrollToBottom();
-                    }
-                });
+                // Marker positions depend on the row count, but the strip's size is fixed.
+                if (hadMarks || !primaryList.isEmpty() || !secondaryList.isEmpty()) {
+                    repaint();
+                }
             });
         }
 
