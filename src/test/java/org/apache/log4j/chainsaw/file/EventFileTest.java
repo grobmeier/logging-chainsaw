@@ -52,12 +52,17 @@ public class EventFileTest {
     @Test
     public void preservesFieldsAndOrderInXmlAndZip() throws Exception {
         ChainsawLoggingEvent first = event("Über 😀 <tag> & ]]>\n\tat app.run()\nCaused by: timeout");
+        first.setProperty("SOURCE", "app.log #123");
+        first.setProperty("private", "ignore");
         for (String name : List.of("out.xml", "out.ZIP")) {
             Path file = folder.newFile(name).toPath();
             EventFile.save(file, List.of(first, event("second")));
             List<ChainsawLoggingEvent> rows =
                     new XMLDecoder().decode(file.toUri().toURL());
             assertEquals(2, rows.size());
+            assertEquals("app.log #123", rows.get(0).getProperty("SOURCE"));
+            assertNull(rows.get(0).getProperty("private"));
+            assertNull(rows.get(1).getProperty("SOURCE"));
             ChainsawLoggingEvent actual = rows.get(0);
             assertEquals(first.m_timestamp, actual.m_timestamp);
             assertEquals(first.m_logger, actual.m_logger);

@@ -20,12 +20,14 @@ import static org.junit.Assert.*;
 import static org.junit.Assume.assumeFalse;
 
 import java.awt.Component;
+import java.awt.Container;
 import java.awt.GraphicsEnvironment;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.stream.Collectors;
 import javax.swing.JFileChooser;
+import javax.swing.JTable;
 import javax.swing.SwingUtilities;
 import org.apache.log4j.chainsaw.logui.LogUI;
 import org.apache.log4j.chainsaw.prefs.SettingsManager;
@@ -54,7 +56,25 @@ public class FileSaveActionTest {
                 ui.openLogFile(source.toFile(), false);
             });
             expect("INFO app - hidden", "WARN app - slow", "ERROR app - failed");
-            SwingUtilities.invokeAndWait(() -> ui.getCurrentLogPanel().setRefineFocusText("LEVEL >= WARN"));
+            String[] label = new String[1];
+            SwingUtilities.invokeAndWait(() -> {
+                label[0] = ui.getCurrentLogPanel()
+                        .getFilteredEvents()
+                        .get(0)
+                        .getLoggingEvent()
+                        .getProperty("SOURCE");
+                ui.createCustomExpressionLogPanel("PROP.SOURCE == '" + label[0] + "'");
+            });
+            SwingUtilities.invokeAndWait(
+                    () -> assertNull(ui.getCurrentLogPanel().getReceiver()));
+            expect("INFO app - hidden", "WARN app - slow", "ERROR app - failed");
+            SwingUtilities.invokeAndWait(() -> {
+                JTable table = findTable(ui.getCurrentLogPanel(), 3);
+                assertNotNull(table);
+                assertEquals(
+                        label[0], table.getValueAt(0, table.getColumnModel().getColumnIndex("SOURCE")));
+                ui.getCurrentLogPanel().setRefineFocusText("LEVEL >= WARN");
+            });
             expect("WARN app - slow", "ERROR app - failed");
             SwingUtilities.invokeAndWait(() -> save(existing, JFileChooser.CANCEL_OPTION));
             assertEquals("original", Files.readString(existing));
@@ -81,6 +101,13 @@ public class FileSaveActionTest {
                 SwingUtilities.invokeAndWait(
                         () -> assertEquals(name, ui.getCurrentLogPanel().getIdentifier()));
                 expect("WARN app - slow", "ERROR app - failed");
+                SwingUtilities.invokeAndWait(() -> {
+                    JTable table = findTable(ui.getCurrentLogPanel(), 2);
+                    assertNotNull(table);
+                    int column = table.getColumnModel().getColumnIndex("SOURCE");
+                    assertEquals(label[0], table.getValueAt(0, column));
+                    assertEquals(label[0], table.getValueAt(1, column));
+                });
             }
         } finally {
             System.setProperty("user.home", originalHome);
@@ -91,6 +118,17 @@ public class FileSaveActionTest {
                 }
             });
         }
+    }
+
+    private static JTable findTable(Container parent, int rows) {
+        for (Component child : parent.getComponents()) {
+            if (child instanceof JTable && ((JTable) child).getRowCount() == rows) return (JTable) child;
+            if (child instanceof Container) {
+                JTable nested = findTable((Container) child, rows);
+                if (nested != null) return nested;
+            }
+        }
+        return null;
     }
 
     private void save(Path path, int result) {
