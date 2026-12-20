@@ -93,6 +93,8 @@ public class TableColorizingRenderer extends DefaultTableCellRenderer {
             LogPanelPreferenceModel logPanelPreferenceModel,
             ApplicationPreferenceModel applicationPreferenceModel,
             boolean colorizeSearch) {
+        // Log text must stay literal, even when it starts with an HTML tag.
+        putClientProperty("html.disable", Boolean.TRUE);
         this.settingsManager = settingsManager;
         this.applicationPreferenceModel = applicationPreferenceModel;
         this.logPanelPreferenceModel = logPanelPreferenceModel;
@@ -173,7 +175,7 @@ public class TableColorizingRenderer extends DefaultTableCellRenderer {
             return super.getTableCellRendererComponent(table, value, isSelected, hasFocus, row, col);
         }
         long delta = 0;
-        if (row > 0) {
+        if (row > 0 && logPanelPreferenceModel.isShowMillisDeltaAsGap()) {
             LoggingEventWrapper previous = eventContainer.getRow(row - 1);
             long millisBetween = ChronoUnit.MILLIS.between(
                     loggingEventWrapper.getLoggingEvent().m_timestamp, previous.getLoggingEvent().m_timestamp);
@@ -183,6 +185,7 @@ public class TableColorizingRenderer extends DefaultTableCellRenderer {
 
         Map matches = loggingEventWrapper.getSearchMatches();
 
+        boolean plain = delta == 0 && matches.isEmpty();
         JComponent component;
         switch (colIndex) {
                 /*            case ChainsawColumns.INDEX_THROWABLE_COL_NAME:
@@ -215,6 +218,11 @@ public class TableColorizingRenderer extends DefaultTableCellRenderer {
                         break;
                     }
                 }
+                if (plain) {
+                    label.setText(logger.substring(startPos + 1));
+                    component = label;
+                    break;
+                }
                 singleLineTextPane.setText(logger.substring(startPos + 1));
                 setHighlightAttributesInternal(matches.get(LoggingEventFieldResolver.LOGGER_FIELD), (StyledDocument)
                         singleLineTextPane.getDocument());
@@ -222,6 +230,11 @@ public class TableColorizingRenderer extends DefaultTableCellRenderer {
                 component = generalPanel;
                 break;
             case ChainsawColumns.INDEX_ID_COL_NAME:
+                if (plain) {
+
+                    component = label;
+                    break;
+                }
                 singleLineTextPane.setText(value.toString());
                 setHighlightAttributesInternal(
                         matches.get(LoggingEventFieldResolver.PROP_FIELD + "LOG4JID"),
@@ -260,6 +273,11 @@ public class TableColorizingRenderer extends DefaultTableCellRenderer {
                     component = generalPanel;
                     break;*/
             case ChainsawColumns.INDEX_TIMESTAMP_COL_NAME:
+                if (plain) {
+
+                    component = label;
+                    break;
+                }
                 // timestamp matches contain the millis..not the display text..just highlight if we have a match for the
                 // timestamp field
                 Set timestampMatches = (Set) matches.get(LoggingEventFieldResolver.TIMESTAMP_FIELD);
@@ -284,6 +302,16 @@ public class TableColorizingRenderer extends DefaultTableCellRenderer {
                         ? loggingEventWrapper.getLoggingEvent().getMessageBody()
                         : null;
                 String thisString = body == null ? value.toString().trim() : body;
+                if (plain
+                        && !wrap
+                        && thisString.indexOf('\n') < 0
+                        && thisString.indexOf('\r') < 0
+                        && thisString.indexOf('\t') < 0
+                        && table.getRowHeight(row) == table.getRowHeight()) {
+                    label.setText(preview(thisString, width, label.getFontMetrics(label.getFont()), false));
+                    component = label;
+                    break;
+                }
                 JTextPane textPane = wrap ? multiLineTextPane : singleLineTextPane;
                 JComponent textPaneContainer = wrap ? multiLinePanel : generalPanel;
                 textPane.setText(preview(thisString, width, textPane.getFontMetrics(textPane.getFont()), wrap));
@@ -368,6 +396,11 @@ public class TableColorizingRenderer extends DefaultTableCellRenderer {
                 component = textPaneContainer;
                 break;
             case ChainsawColumns.INDEX_LEVEL_COL_NAME:
+                if (plain && !levelUseIcons) {
+                    label.setFont(levelTextPane.getFont());
+                    component = label;
+                    break;
+                }
                 if (levelUseIcons) {
                     levelTextPane.setText("");
                     levelTextPane.insertIcon(iconMap.get(value.toString()));
@@ -403,6 +436,14 @@ public class TableColorizingRenderer extends DefaultTableCellRenderer {
                         thisProp = entry;
                         break;
                     }
+                }
+                if (plain) {
+                    label.setText(
+                            thisProp == null
+                                    ? ""
+                                    : loggingEventWrapper.getLoggingEvent().getProperty(thisProp));
+                    component = label;
+                    break;
                 }
                 if (thisProp != null) {
                     String propKey = LoggingEventFieldResolver.PROP_FIELD + thisProp.toUpperCase();
@@ -469,12 +510,21 @@ public class TableColorizingRenderer extends DefaultTableCellRenderer {
         component.setBackground(background);
         component.setForeground(foreground);
 
-        // update the background & foreground of the jtextpane using styles
-        if (multiLineTextPane != null) {
+        if (component == label) {
+            if (col == 0) {
+                label.setBorder(getLeftBorder(isSelected, 0));
+            } else if (col == table.getColumnCount() - 1) {
+                label.setBorder(getRightBorder(isSelected, 0));
+            } else {
+                label.setBorder(getMiddleBorder(isSelected, 0));
+            }
+        } else if (component == levelPanel) {
+            updateColors(levelTextPane, background, foreground);
+        } else if (component == multiLinePanel) {
             updateColors(multiLineTextPane, background, foreground);
+        } else {
+            updateColors(singleLineTextPane, background, foreground);
         }
-        updateColors(levelTextPane, background, foreground);
-        updateColors(singleLineTextPane, background, foreground);
 
         return component;
     }
