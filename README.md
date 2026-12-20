@@ -113,8 +113,8 @@ Chainsaw recognises Log4j records with `instant` or `timeMillis`, `level`,
 For ECS, supply `@timestamp`, `log.level`, `log.logger` and `message`.
 Chainsaw reads dotted and nested fields, including the service name, thread,
 trace identifiers and error stack trace. If a record cannot be mapped, the
-message column shows the original line. Custom layouts and JSON arrays are
-outside these mappings.
+message column shows the original line. The same applies if a mapped key appears twice.
+Custom layouts and top-level JSON arrays are outside these mappings.
 
 ## Identify the source of an event
 
