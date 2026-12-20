@@ -20,7 +20,6 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.reflect.InvocationTargetException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -444,20 +443,25 @@ public final class TextLogSource {
             int start = 0;
             for (int i = 0; i < count; i++) {
                 if (bytes[i] == '\n') {
-                    append(bytes, start, i - start);
-                    addLine();
+                    checkLength(i - start);
+                    if (partial.size() == 0) {
+                        addLine(bytes, start, i);
+                    } else {
+                        partial.write(bytes, start, i - start);
+                        completePartial();
+                    }
                     start = i + 1;
                 }
             }
-            append(bytes, start, count - start);
+            checkLength(count - start);
+            partial.write(bytes, start, count - start);
             flush();
         }
 
-        private void append(byte[] bytes, int start, int length) throws IOException {
+        private void checkLength(int length) {
             if (partial.size() + length > 1024 * 1024) {
                 throw new IllegalArgumentException("A log line exceeds 1 MiB.");
             }
-            partial.write(bytes, start, length);
         }
 
         void discardPartialLine() throws InterruptedException {
@@ -467,7 +471,7 @@ public final class TextLogSource {
 
         void finish() throws InterruptedException {
             if (partial.size() > 0) {
-                addLine();
+                completePartial();
             }
             finishEvent();
         }
@@ -477,12 +481,14 @@ public final class TextLogSource {
             flush();
         }
 
-        private void addLine() throws InterruptedException {
-            String message = partial.toString(StandardCharsets.UTF_8);
+        private void completePartial() throws InterruptedException {
+            byte[] line = partial.toByteArray();
             partial.reset();
-            if (message.endsWith("\r")) {
-                message = message.substring(0, message.length() - 1);
-            }
+            addLine(line, 0, line.length);
+        }
+
+        private void addLine(byte[] bytes, int start, int end) throws InterruptedException {
+            if (end > start && bytes[end - 1] == '\r') end--;
             receivedLine = true;
             JavaLayout selected = layout;
             if (selected != activeLayout) {
@@ -490,7 +496,7 @@ public final class TextLogSource {
                 activeLayout = selected;
                 parser = new TextLogParser("No logger", selected);
             }
-            parser.accept(message, events);
+            parser.accept(bytes, start, end, events);
             if (isJournal()) {
                 if (parser.journalCursor == null
                         || !CURSOR.matcher(parser.journalCursor).matches()) {
