@@ -20,6 +20,7 @@ import java.awt.*;
 import java.text.NumberFormat;
 import javax.swing.*;
 import javax.swing.border.Border;
+import org.apache.log4j.chainsaw.helper.SwingHelper;
 import org.apache.log4j.chainsaw.icons.ChainsawIcons;
 import org.apache.log4j.chainsaw.logui.LogUI;
 
@@ -46,6 +47,10 @@ public class ChainsawStatusBar extends JPanel {
     private final Border statusBarComponentBorder =
             BorderFactory.createLineBorder(statusMsg.getBackground().darker());
     private final LogUI logUI;
+    private String pendingTab;
+    private int pendingLine;
+    private int pendingCount;
+    private int pendingTotal;
 
     public ChainsawStatusBar(LogUI logUI, ApplicationPreferenceModel applicationPreferenceModel) {
         setLayout(new GridBagLayout());
@@ -223,12 +228,22 @@ public class ChainsawStatusBar extends JPanel {
     }
 
     public void setSelectedLine(final int selectedLine, final int lineCount, final int total, String tabName) {
-        if (tabName.equals(logUI.getActiveTabName())) {
-            SwingUtilities.invokeLater(() -> {
-                lineSelectionLabel.setText(selectedLine + "");
-                eventCountLabel.setText("Filtered/Total: " + lineCount + ":" + total);
-            });
-        }
+        SwingHelper.invokeOnEDT(() -> {
+            if (!tabName.equals(logUI.getActiveTabName())) return;
+            if (pendingTab == null) SwingUtilities.invokeLater(this::displayCounts);
+            pendingTab = tabName;
+            pendingLine = selectedLine;
+            pendingCount = lineCount;
+            pendingTotal = total;
+        });
+    }
+
+    private void displayCounts() {
+        String tab = pendingTab;
+        pendingTab = null;
+        if (!tab.equals(logUI.getActiveTabName())) return;
+        if (pendingLine >= 0) lineSelectionLabel.setText(Integer.toString(pendingLine));
+        eventCountLabel.setText("Filtered/Total: " + pendingCount + ":" + pendingTotal);
     }
 
     public void setSearchMatchCount(int searchMatchCount, String tabName) {
@@ -242,7 +257,10 @@ public class ChainsawStatusBar extends JPanel {
     }
 
     public void setNothingSelected() {
-        SwingUtilities.invokeLater(() -> lineSelectionLabel.setText(""));
+        SwingHelper.invokeOnEDT(() -> {
+            pendingLine = -1;
+            lineSelectionLabel.setText("");
+        });
     }
 
     void clear() {
