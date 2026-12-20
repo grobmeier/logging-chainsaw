@@ -123,10 +123,6 @@ public class CyclicBufferList extends AbstractList implements List {
         return maxSize;
     }
 
-    public int getLast() {
-        return last;
-    }
-
     /**
      * Get the oldest (first) element in the buffer. The oldest element
      * is removed from the buffer.

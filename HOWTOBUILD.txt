@@ -18,7 +18,7 @@ HOWTOBUILD.txt
 
 For General Users & log4j developers
 =====================================
-Firstly, you'll need maven 2.0.9+ to build Chainsaw:
+Use JDK 21 and Maven to build Chainsaw:
 
 http://maven.apache.org
 

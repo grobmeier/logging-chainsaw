@@ -29,6 +29,8 @@ More information can be found on the Chainsaw website: http://logging.apache.org
 
 ## Starting
 
+Chainsaw requires Java 21 or later. Use JDK 21 to build it.
+
 Please start the ChainsawStarter class, which has a main method.
 
 On macOS, set the environment variable `CHAINSAW_OPENGL=true` before starting

@@ -131,10 +131,10 @@
 
   <properties>
     <chainsaw.mainclass>org.apache.log4j.chainsaw.ChainsawStarter</chainsaw.mainclass>
-    <maven.compiler.source>11</maven.compiler.source>
-    <maven.compiler.target>11</maven.compiler.target>
-    <maven.compiler.release>11</maven.compiler.release>
-    <minimalJavaBuildVersion>[11,)</minimalJavaBuildVersion>
+    <maven.compiler.source>21</maven.compiler.source>
+    <maven.compiler.target>21</maven.compiler.target>
+    <maven.compiler.release>21</maven.compiler.release>
+    <minimalJavaBuildVersion>[21,)</minimalJavaBuildVersion>
     <log4j.version>2.22.0</log4j.version>
     <dependency.locations.enabled>false</dependency.locations.enabled>
     <ChainsawReleaseVersion>2.1.0</ChainsawReleaseVersion>
@@ -313,7 +313,7 @@
                   <string>msa</string>
                 </CFBundleURLTypes>
                 <JVMMainClassName>${chainsaw.mainclass}</JVMMainClassName>
-                <JVMVersion>11+</JVMVersion>
+                <JVMVersion>21+</JVMVersion>
                 <JVMOptions>
                   <jvmOption>-Xms128m</jvmOption>
                   <jvmOption>-Xmx512m</jvmOption>

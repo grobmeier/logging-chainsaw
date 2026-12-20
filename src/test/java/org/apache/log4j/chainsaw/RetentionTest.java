@@ -75,6 +75,7 @@ public class RetentionTest {
         assertEquals(2, list.set(0, 7));
         list.add(5);
         assertEquals(Arrays.asList(7, 4, 5), list);
+        assertEquals(5, list.getLast());
     }
 
     @Test
