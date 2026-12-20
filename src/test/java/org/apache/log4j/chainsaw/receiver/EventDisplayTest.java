@@ -23,6 +23,7 @@ import com.formdev.flatlaf.FlatLightLaf;
 import java.awt.Color;
 import java.awt.Container;
 import java.util.ArrayList;
+import javax.accessibility.AccessibleRole;
 import javax.swing.*;
 import org.apache.log4j.chainsaw.ApplicationPreferenceModel;
 import org.apache.log4j.chainsaw.ChainsawColumns;
@@ -112,16 +113,45 @@ public class EventDisplayTest {
                 int message = ChainsawColumns.INDEX_MESSAGE_COL_NAME - 1;
                 int level = ChainsawColumns.INDEX_LEVEL_COL_NAME - 1;
                 var cell = (Container) renderer.getTableCellRendererComponent(table, raw, false, false, 0, message);
-                assertEquals("retrying", ((JTextPane) cell.getComponent(0)).getText());
+                table.getColumnModel().getColumn(message).setCellRenderer(renderer);
+                var accessible =
+                        table.getAccessibleContext().getAccessibleChild(message).getAccessibleContext();
+                assertEquals(AccessibleRole.LABEL, accessible.getAccessibleRole());
+                assertEquals("retrying", accessible.getAccessibleName());
+                table.changeSelection(0, message, false, false);
+                table.getActionMap()
+                        .get("selectNextColumn")
+                        .actionPerformed(new java.awt.event.ActionEvent(table, 0, ""));
+                assertEquals(message + 1, table.getSelectedColumn());
+                int marker = ChainsawColumns.INDEX_LOG4J_MARKER_COL_NAME - 1;
+                String literal = "<html><b>literal</b>";
+                var plain = renderer.getTableCellRendererComponent(table, literal, false, false, 0, marker);
+                assertEquals(literal, plain.getAccessibleContext().getAccessibleName());
+                assertNull(((JLabel) plain).getClientProperty("html"));
+                assertEquals("retrying", accessible.getAccessibleName());
                 assertEquals(raw, model.getValueAt(0, message));
                 assertEquals(table.getBackground(), cell.getBackground());
-                var severity =
-                        (Container) renderer.getTableCellRendererComponent(table, "WARN", false, false, 0, level);
-                assertNotEquals(cell.getBackground(), severity.getBackground());
-                assertTrue(severity.getComponent(0).getFont().isBold());
+                Color normal = cell.getBackground();
+                var severity = renderer.getTableCellRendererComponent(table, "WARN", false, false, 0, level);
+                assertNotEquals(normal, severity.getBackground());
+                assertTrue(severity.getFont().isBold());
                 row.updateColorRuleColors(Color.MAGENTA, Color.WHITE);
                 var custom = renderer.getTableCellRendererComponent(table, raw, false, false, 0, message);
                 assertEquals(Color.MAGENTA, custom.getBackground());
+                assertFalse(custom.getFont().isBold());
+                renderer.setWrapMessage(true);
+                var wrapped =
+                        (Container) renderer.getTableCellRendererComponent(table, "one\ntwo", false, false, 0, marker);
+                assertEquals("one\ntwo", ((JTextPane) wrapped.getComponent(0)).getText());
+                renderer.setWrapMessage(false);
+                renderer.setHighlightSearchMatchText(true);
+                row.evaluateSearchRule(ExpressionRule.getRule("MSG ~= 'retry'"));
+                var hit = (Container) renderer.getTableCellRendererComponent(table, raw, false, false, 0, message);
+                var doc = ((JTextPane) hit.getComponent(0)).getStyledDocument();
+                assertTrue(javax.swing.text.StyleConstants.isBold(
+                        doc.getCharacterElement(0).getAttributes()));
+                assertFalse(javax.swing.text.StyleConstants.isBold(
+                        doc.getCharacterElement(6).getAttributes()));
             });
         } finally {
             System.setProperty("user.home", original);
@@ -203,10 +233,7 @@ public class EventDisplayTest {
             Color fill = selected.getBackground();
             assertTrue(theme + " even " + contrast(fill, even), contrast(fill, even) >= 3);
             assertTrue(theme + " odd " + contrast(fill, odd), contrast(fill, odd) >= 3);
-            var text = (JTextPane) ((Container) selected).getComponent(0);
-            var style = text.getStyledDocument().getCharacterElement(0).getAttributes();
-            assertEquals(fill, text.getBackground());
-            assertTrue(contrast(fill, javax.swing.text.StyleConstants.getForeground(style)) >= 4.5);
+            assertTrue(contrast(fill, selected.getForeground()) >= 4.5);
             assertEquals(
                     fill,
                     renderer.getTableCellRendererComponent(table, "WARN", true, focus, 1, level)
