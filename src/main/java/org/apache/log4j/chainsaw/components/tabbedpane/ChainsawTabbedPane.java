@@ -52,7 +52,6 @@ public class ChainsawTabbedPane extends JTabbedPane implements SettingsListener 
     private static Logger logger = LogManager.getLogger(ChainsawTabbedPane.class);
     public SavableTabSetting tabSetting;
     public static final String WELCOME_TAB = "Welcome";
-    public static final String ZEROCONF = "Zeroconf";
 
     /**
      * Returns true if this TabbedPane has an instance of the WelcomePanel
@@ -106,12 +105,7 @@ public class ChainsawTabbedPane extends JTabbedPane implements SettingsListener 
         super.fireStateChanged();
     }
 
-    /**
-     * Saves the state of the currently active tabs to an XML file.
-     * Only considers the Welcome, Drag and Drop and chainsaw-log
-     * panels as they are the panel which are always running. Saves
-     * whether they are hidden or not....
-     */
+    /** Saves visibility of the welcome and internal log tabs. */
     public void saveSettings(SaveSettingsEvent event) {
         File file = new File(SettingsManager.getSettingsDirectory(), "tab-settings.json");
 
@@ -127,9 +121,6 @@ public class ChainsawTabbedPane extends JTabbedPane implements SettingsListener 
                     break;
                 case "chainsaw-log":
                     setting.setChainsawLog(true);
-                    break;
-                case ZEROCONF:
-                    setting.setZeroconf(true);
                     break;
             }
         }
@@ -149,11 +140,7 @@ public class ChainsawTabbedPane extends JTabbedPane implements SettingsListener 
         }
     }
 
-    /**
-     * Loads the saved tab setting by reading the XML file.
-     * If the file doesn't exist, all three panels should be
-     * shown as the default setting....
-     */
+    /** Shows both tabs by default when no settings exist. */
     public void loadSettings(LoadSettingsEvent event) {
         File file = new File(SettingsManager.getSettingsDirectory(), "tab-settings.json");
         Genson genson = new Genson();
@@ -166,7 +153,6 @@ public class ChainsawTabbedPane extends JTabbedPane implements SettingsListener 
                 tabSetting = new SavableTabSetting();
                 tabSetting.setWelcome(true);
                 tabSetting.setChainsawLog(true);
-                tabSetting.setZeroconf(true);
             }
         } catch (Exception e) {
             logger.error("Could not read from tab-settings.json", e);
