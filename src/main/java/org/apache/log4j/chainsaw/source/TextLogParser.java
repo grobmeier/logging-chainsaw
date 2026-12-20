@@ -16,8 +16,6 @@
  */
 package org.apache.log4j.chainsaw.source;
 
-import com.owlike.genson.Genson;
-import java.nio.charset.StandardCharsets;
 import java.time.*;
 import java.time.format.DateTimeParseException;
 import java.util.List;
@@ -46,7 +44,6 @@ final class TextLogParser {
             Pattern.compile(BOOT_PREFIX + THREAD_LOGGER),
             Pattern.compile(BOOT_PREFIX + "\\[[^\\]]*+\\]\\s++" + THREAD_LOGGER));
 
-    private static final Genson JSON = new Genson();
     private final String source;
     String journalCursor;
     private final StringBuilder message = new StringBuilder();
@@ -146,29 +143,9 @@ final class TextLogParser {
         message.append(line);
     }
 
-    // Genson reads the first value even when another value follows on the same line.
-    private static boolean singleObject(String line) {
-        int depth = 0;
-        boolean quoted = false;
-        for (int i = 0; i < line.length(); i++) {
-            char c = line.charAt(i);
-            if (quoted && c == '\\') {
-                i++;
-            } else if (c == '"') {
-                quoted = !quoted;
-            } else if (!quoted && (c == '{' || c == '[')) {
-                if (++depth > 64) return false;
-            } else if (!quoted && (c == '}' || c == ']') && --depth == 0) {
-                return c == '}' && line.substring(i + 1).isBlank();
-            }
-        }
-        return false;
-    }
-
     private ChainsawLoggingEvent jsonEntry(String line) {
-        if (!singleObject(line)) return null;
         try {
-            Map<?, ?> fields = JSON.deserialize(line, Map.class);
+            Map<?, ?> fields = JsonLogReader.read(line);
             if (fields.containsKey("__REALTIME_TIMESTAMP")) {
                 long micros = Long.parseLong(String.valueOf(fields.get("__REALTIME_TIMESTAMP")));
                 return journalEntry(fields, micros);
@@ -243,7 +220,7 @@ final class TextLogParser {
     }
 
     private ChainsawLoggingEvent journalEntry(Map<?, ?> fields, long micros) {
-        String text = journalMessage(fields.get("MESSAGE"));
+        String text = fields.get("MESSAGE") instanceof String messageText ? messageText : null;
         if (text == null && fields.get("__CURSOR") instanceof String) {
             text = "[Journal message unavailable]";
         }
@@ -275,30 +252,6 @@ final class TextLogParser {
             journalCursor = (String) fields.get("__CURSOR");
         }
         return event;
-    }
-
-    // journalctl encodes messages with control characters as arrays of unsigned bytes.
-    private static String journalMessage(Object value) {
-        if (value instanceof String) {
-            return (String) value;
-        }
-        if (!(value instanceof List)) {
-            return null;
-        }
-        List<?> numbers = (List<?>) value;
-        byte[] bytes = new byte[numbers.size()];
-        int index = 0;
-        for (Object number : numbers) {
-            if (!(number instanceof Long || number instanceof Integer)) {
-                return null;
-            }
-            long octet = ((Number) number).longValue();
-            if (octet < 0 || octet > 255) {
-                return null;
-            }
-            bytes[index++] = (byte) octet;
-        }
-        return new String(bytes, StandardCharsets.UTF_8);
     }
 
     void finish(List<ChainsawLoggingEvent> output) {

@@ -165,6 +165,11 @@
       <scope>test</scope>
     </dependency>
     <dependency>
+      <groupId>de.grobmeier.json</groupId>
+      <artifactId>jjson-stream</artifactId>
+      <version>12</version>
+    </dependency>
+    <dependency>
       <groupId>com.owlike</groupId>
       <artifactId>genson</artifactId>
       <version>1.6</version>
