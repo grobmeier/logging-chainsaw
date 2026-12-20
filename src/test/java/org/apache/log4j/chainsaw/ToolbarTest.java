@@ -70,17 +70,22 @@ public class ToolbarTest {
                         assertFalse(java.util.Arrays.equals(dark, paint(sample, button.getDisabledIcon())));
                     }
                     boolean bookmarks = false;
+                    boolean docker = false;
                     for (int i = 0; i < ui.getJMenuBar().getMenuCount(); i++) {
                         JMenu menu = ui.getJMenuBar().getMenu(i);
                         if (menu == null) continue;
                         if ("Bookmarks".equals(menu.getText())) bookmarks = true;
                         for (Component entry : menu.getMenuComponents()) {
+                            if ("Bookmarks".equals(menu.getText())
+                                    && entry instanceof JMenu
+                                    && "Docker".equals(((JMenu) entry).getText())) docker = true;
                             if (entry instanceof JMenuItem)
                                 assertFalse(String.valueOf(((JMenuItem) entry).getText())
                                         .contains("Receiver"));
                         }
                     }
                     assertTrue(bookmarks);
+                    assertTrue("Docker bookmarks", docker);
                     assertFalse(names.contains("Receivers"));
                     assertEquals(10, names.size());
                 } finally {
