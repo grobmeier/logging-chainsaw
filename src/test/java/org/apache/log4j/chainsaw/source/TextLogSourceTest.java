@@ -244,6 +244,54 @@ public class TextLogSourceTest {
     }
 
     @Test
+    public void jsonSkipsUnrelatedFieldsButValidatesTheirContents() {
+        String record =
+                """
+                {"timeMillis":1704067202000,"level":"INFO","loggerName":"orders","message":"paid","trace":true,"common":%s,"contextMap":{"level":"custom","trace":"ä"}}""";
+        var parser = new TextLogParser("fixture");
+        var events = new java.util.ArrayList<ChainsawLoggingEvent>();
+        for (String value :
+                List.of("[1,]", "[".repeat(64) + "]".repeat(64), "true false", "null,\"message\":\"other\"")) {
+            String invalid = record.formatted(value);
+            parser.accept(invalid, events);
+            assertEquals(invalid, events.getLast().m_message);
+        }
+        parser.accept(record.formatted("[{\"message\":\"ignored\",\"nested\":[null,true,-1.2e3]}]"), events);
+        assertEquals("paid", events.getLast().m_message);
+        assertEquals("custom", events.getLast().m_mdc.get("level"));
+        assertEquals("ä", events.getLast().m_mdc.get("trace"));
+    }
+
+    @Test
+    public void invalidJournalBytesStillAllowResume() {
+        var parser = new TextLogParser("fixture");
+        var events = new java.util.ArrayList<ChainsawLoggingEvent>();
+        for (String message : List.of("[256]", "[1.5]", "[-1]", "[false]", "[[42]]")) {
+            parser.accept(
+                    """
+                    {"__REALTIME_TIMESTAMP":"1700000000123456","MESSAGE":%s,"__CURSOR":"s=a;i=6"}"""
+                            .formatted(message),
+                    events);
+            assertEquals("s=a;i=6", parser.journalCursor);
+            assertEquals("[Journal message unavailable]", events.getLast().m_message);
+        }
+    }
+
+    @Test
+    public void journalByteMessagesAndCursorsSurviveUnknownFields() {
+        var parser = new TextLogParser("fixture");
+        var events = new java.util.ArrayList<ChainsawLoggingEvent>();
+        parser.accept(
+                """
+                {"__REALTIME_TIMESTAMP":"1700000000123456","PRIORITY":3,"MESSAGE":[195,188],"__CURSOR":"s=a;i=5","extra":{"__CURSOR":"wrong"}}""",
+                events);
+        assertEquals("ü", events.getFirst().m_message);
+        assertEquals(Level.ERROR, events.getFirst().m_level);
+        assertEquals("s=a;i=5", parser.journalCursor);
+        assertEquals(Instant.parse("2023-11-14T22:13:20.123456Z"), events.getFirst().m_timestamp);
+    }
+
+    @Test
     public void jsonLines() throws Exception {
         assertJsonLines(snapshot("json-lines"));
         // The first UTF-8 byte of Ü ends the session's 8192-byte read buffer.
