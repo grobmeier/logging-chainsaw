@@ -1,0 +1,184 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to you under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package org.apache.log4j.chainsaw.components.logpanel;
+
+import static org.junit.Assert.*;
+
+import java.awt.Container;
+import java.awt.GraphicsEnvironment;
+import java.time.Instant;
+import java.util.List;
+import javax.swing.*;
+import org.apache.log4j.chainsaw.components.loggernamepanel.LoggerNameTreePanel;
+import org.apache.log4j.chainsaw.logevents.ChainsawLoggingEvent;
+import org.apache.log4j.chainsaw.logevents.ChainsawLoggingEventBuilder;
+import org.apache.log4j.chainsaw.logevents.Level;
+import org.apache.log4j.chainsaw.logui.LogUI;
+import org.apache.log4j.chainsaw.prefs.SettingsManager;
+import org.junit.*;
+import org.junit.rules.TemporaryFolder;
+
+public class LoggerSidebarTest {
+    @Rule
+    public TemporaryFolder home = new TemporaryFolder();
+
+    private LogUI ui;
+    private LogPanel panel;
+    private LoggerNameTreePanel sidebar;
+    private String previous;
+
+    @Before
+    public void open() throws Exception {
+        previous = System.getProperty("user.home");
+        Assume.assumeFalse(GraphicsEnvironment.isHeadless());
+        var file = home.newFile("sidebar.log");
+        System.setProperty("user.home", home.getRoot().getAbsolutePath());
+        SwingUtilities.invokeAndWait(() -> {
+            ui = new LogUI(new SettingsManager());
+            ui.activateViewer();
+            ui.openLogFile(file, false);
+        });
+        SwingUtilities.invokeAndWait(() -> {
+            panel = ui.getCurrentLogPanel();
+            sidebar = find(panel, LoggerNameTreePanel.class, null);
+            panel.receiveChainsawEventBatch(
+                    List.of(event("app", "orders"), event("app.db", "billing"), event("other.app", "orders")));
+        });
+    }
+
+    @After
+    public void close() throws Exception {
+        try {
+            if (ui != null)
+                SwingUtilities.invokeAndWait(() -> {
+                    ui.getAllReceivers().forEach(r -> r.shutdown());
+                    ui.dispose();
+                });
+        } finally {
+            System.setProperty("user.home", previous);
+        }
+    }
+
+    @Test
+    public void focusAndHideRespectLoggerBoundaries() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            sidebar.setFocusOn("app");
+            assertEquals(2, panel.getFilteredEvents().size());
+            var focus = find(sidebar, JToggleButton.class, "Focus");
+            var hide = find(sidebar, JToggleButton.class, "Hide");
+            assertNotNull(focus);
+            assertNotNull(hide);
+            assertNotNull(find(sidebar, JMenu.class, "Filters"));
+            focus.doClick(0);
+            assertEquals(3, panel.getFilteredEvents().size());
+            hide.doClick(0);
+            assertEquals(1, panel.getFilteredEvents().size());
+            assertEquals("other.app", panel.getFilteredEvents().get(0).getLoggingEvent().m_logger);
+            hide.doClick(0);
+            assertEquals(3, panel.getFilteredEvents().size());
+        });
+    }
+
+    @Test
+    public void serviceAndLoggerFiltersCombineAcrossIncomingBatches() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            var services = find(sidebar, JComboBox.class, "Service");
+            assertNotNull("Service selector", services);
+            assertEquals(3, services.getItemCount());
+            panel.setRefineFocusText("LEVEL >= INFO");
+            services.setSelectedItem("orders");
+            assertEquals(2, panel.getFilteredEvents().size());
+            sidebar.setFocusOn("app");
+            assertEquals(1, panel.getFilteredEvents().size());
+            panel.receiveChainsawEventBatch(
+                    List.of(event("app.db", "orders"), event("app", "billing"), event("app", null)));
+            assertEquals(2, panel.getFilteredEvents().size());
+            services.setSelectedIndex(0);
+            assertEquals(5, panel.getFilteredEvents().size());
+            assertEquals("LEVEL >= INFO", panel.getRefineFocusText());
+            services.setSelectedItem("orders");
+            panel.clearEvents();
+            panel.receiveChainsawEventBatch(List.of(event("app", null)));
+            assertFalse(services.isShowing());
+            assertEquals(1, panel.getFilteredEvents().size());
+        });
+    }
+
+    @Test
+    public void hidingTheFocusedLoggerReleasesFocus() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            sidebar.setFocusOn("app");
+            find(sidebar, JToggleButton.class, "Hide").doClick(0);
+            assertFalse(find(sidebar, JToggleButton.class, "Focus").isSelected());
+            assertEquals(1, panel.getFilteredEvents().size());
+        });
+    }
+
+    @Test
+    public void preservesLoggerFocusAfterClearingHistory() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            sidebar.setFocusOn("app");
+            panel.clearEvents();
+            panel.receiveChainsawEventBatch(List.of(event("app", "orders"), event("other", "billing")));
+        });
+        SwingUtilities.invokeAndWait(() -> {
+            assertTrue(find(sidebar, JToggleButton.class, "Focus").isSelected());
+            assertEquals(1, panel.getFilteredEvents().size());
+        });
+    }
+
+    @Test
+    public void actionsNeedALoggerAndSuggestionsStayBounded() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            assertFalse(find(sidebar, JToggleButton.class, "Focus").isEnabled());
+            assertFalse(find(sidebar, JToggleButton.class, "Hide").isEnabled());
+            var services = find(sidebar, JComboBox.class, "Service");
+            var batch = new java.util.ArrayList<ChainsawLoggingEvent>();
+            for (int i = 0; i < 150; i++) batch.add(event("app", "unit-" + i));
+            panel.receiveChainsawEventBatch(batch);
+            assertEquals(129, services.getItemCount());
+            assertTrue(services.isEditable());
+            services.setSelectedItem("unit-149");
+            assertEquals(1, panel.getFilteredEvents().size());
+            services.setSelectedItem("");
+            assertEquals(153, panel.getFilteredEvents().size());
+        });
+    }
+
+    private static ChainsawLoggingEvent event(String logger, String service) {
+        var row = new ChainsawLoggingEventBuilder()
+                .setLogger(logger)
+                .setTimestamp(Instant.now())
+                .setLevel(Level.INFO)
+                .setMessage("ready")
+                .create();
+        if (service != null) row.setProperty("SERVICE", service);
+        return row;
+    }
+
+    private static <T> T find(Container owner, Class<T> type, String name) {
+        for (var c : owner.getComponents()) {
+            if (type.isInstance(c)
+                    && (name == null || name.equals(c.getAccessibleContext().getAccessibleName()))) return type.cast(c);
+            if (c instanceof Container) {
+                T match = find((Container) c, type, name);
+                if (match != null) return match;
+            }
+        }
+        return null;
+    }
+}
