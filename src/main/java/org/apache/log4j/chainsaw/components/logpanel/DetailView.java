@@ -27,6 +27,7 @@ import org.apache.log4j.chainsaw.logevents.JavaStackTrace;
 final class DetailView {
     private final JEditorPane pane;
     private final EventDetailLayout layout;
+    private final TraceNavigation navigation;
     private final JToggleButton summary = new JToggleButton("Summary");
     private final JToggleButton stack = new JToggleButton("Stack trace");
     private final JToggleButton original = new JToggleButton("Original");
@@ -47,7 +48,12 @@ final class DetailView {
         toolbar.addSeparator();
         toolbar.add(copy);
         copy.addActionListener(e -> clipboard.accept(parts.trace));
+        navigation = new TraceNavigation(pane);
         showEvent(null);
+    }
+
+    JToolBar traceControls() {
+        return navigation.controls;
     }
 
     void showEvent(ChainsawLoggingEvent selected) {
@@ -67,6 +73,7 @@ final class DetailView {
     }
 
     private void render() {
+        if (!stack.isSelected()) navigation.showTrace(null);
         if (summary.isSelected()) {
             pane.setContentType("text/html");
             pane.setDocument(pane.getEditorKit().createDefaultDocument());
@@ -74,10 +81,11 @@ final class DetailView {
                     event == null ? "<html>Select an event to see its details.</html>" : layout.format(event, parts));
             JTextComponentFormatter.applySystemFontAndSize(pane);
         } else {
-            pane.setContentType("text/plain");
+            if (!stack.isSelected()) pane.setEditorKit(JEditorPane.createEditorKitForContentType("text/plain"));
             pane.setFont(new Font(
                     Font.MONOSPACED, Font.PLAIN, UIManager.getFont("Label.font").getSize()));
-            pane.setText(stack.isSelected() ? parts.trace : event.m_message);
+            if (stack.isSelected()) navigation.showTrace(parts.trace);
+            else pane.setText(event.m_message);
         }
         pane.setCaretPosition(0);
     }

@@ -1116,6 +1116,7 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
         detailToolbar.add(closeDetailButton);
 
         detailPanel.add(detailToolbar, BorderLayout.NORTH);
+        detailPanel.add(detailView.traceControls(), BorderLayout.SOUTH);
 
         lowerPanel = new LogSplitPane(
                 JSplitPane.VERTICAL_SPLIT,
@@ -2302,6 +2303,7 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
             rightSpacePanel.setPreferredSize(new Dimension(scrollBarWidth - 4, -1));
 
             detailPanel.add(detailToolbar, BorderLayout.NORTH);
+            detailPanel.add(detailView.traceControls(), BorderLayout.SOUTH);
             detailPanel.add(detailPane, BorderLayout.CENTER);
 
             detailPanel.add(leftSpacePanel, BorderLayout.WEST);
