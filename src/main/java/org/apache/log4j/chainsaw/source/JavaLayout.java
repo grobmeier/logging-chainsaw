@@ -155,7 +155,7 @@ public final class JavaLayout {
     public String preview(String line) {
         TextLogParser.Header header = match(line);
         if (header == null) return null;
-        var event = header.builder.setMessage(line, header.bodyOffset).create();
+        var event = header.builder().setMessage(line, header.bodyOffset()).create();
         DateTimeFormatter date =
                 fields.stream().filter(field -> field.date != null).findFirst().orElseThrow().date;
         return date.format(event.m_timestamp.atZone(ZoneId.systemDefault()))

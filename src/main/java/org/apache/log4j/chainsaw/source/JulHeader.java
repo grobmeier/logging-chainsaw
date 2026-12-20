@@ -27,17 +27,8 @@ import org.apache.log4j.chainsaw.logevents.Level;
 import org.apache.log4j.chainsaw.logevents.LocationInfo;
 
 /** A possible JDK SimpleFormatter first line, confirmed only by a following level. */
-final class JulHeader {
+record JulHeader(String line, Instant timestamp, String origin) {
     private static final List<DateTimeFormatter> FORMATS = List.of(formatter(Locale.US), formatter(Locale.GERMANY));
-    final String line;
-    private final Instant timestamp;
-    private final String origin;
-
-    private JulHeader(String line, Instant timestamp, String origin) {
-        this.line = line;
-        this.timestamp = timestamp;
-        this.origin = origin;
-    }
 
     private static DateTimeFormatter formatter(Locale locale) {
         return DateTimeFormatter.ofPattern("MMM d, uuuu h:mm:ss a", locale).withResolverStyle(ResolverStyle.STRICT);
@@ -65,35 +56,16 @@ final class JulHeader {
     }
 
     ChainsawLoggingEventBuilder event(String label, String fallback) {
-        Level level;
-        switch (label) {
-            case "SEVERE":
-            case "SCHWERWIEGEND":
-                level = Level.ERROR;
-                break;
-            case "WARNING":
-            case "WARNUNG":
-                level = Level.WARN;
-                break;
-            case "INFO":
-            case "INFORMATION":
-            case "CONFIG":
-            case "KONFIGURATION":
-                level = Level.INFO;
-                break;
-            case "FINE":
-            case "FEIN":
-                level = Level.DEBUG;
-                break;
-            case "FINER":
-            case "FINEST":
-            case "FEINER":
-            case "AM FEINSTEN":
-                level = Level.TRACE;
-                break;
-            default:
-                return null;
-        }
+        Level level =
+                switch (label) {
+                    case "SEVERE", "SCHWERWIEGEND" -> Level.ERROR;
+                    case "WARNING", "WARNUNG" -> Level.WARN;
+                    case "INFO", "INFORMATION", "CONFIG", "KONFIGURATION" -> Level.INFO;
+                    case "FINE", "FEIN" -> Level.DEBUG;
+                    case "FINER", "FINEST", "FEINER", "AM FEINSTEN" -> Level.TRACE;
+                    default -> null;
+                };
+        if (level == null) return null;
         var builder = new ChainsawLoggingEventBuilder().setTimestamp(timestamp).setLevel(level);
         int space = origin.indexOf(' ');
         if (space < 0) return builder.setLogger(origin);

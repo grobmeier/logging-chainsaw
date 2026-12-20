@@ -54,15 +54,7 @@ final class TextLogParser {
     private JulHeader julHeader;
     private String julLevel;
 
-    static final class Header {
-        final ChainsawLoggingEventBuilder builder;
-        final int bodyOffset;
-
-        Header(ChainsawLoggingEventBuilder builder, int bodyOffset) {
-            this.builder = builder;
-            this.bodyOffset = bodyOffset;
-        }
-    }
+    record Header(ChainsawLoggingEventBuilder builder, int bodyOffset) {}
 
     private final JavaLayout layout;
 
@@ -88,7 +80,7 @@ final class TextLogParser {
                 String label = line.substring(0, colon);
                 var builder = julHeader.event(label, source);
                 if (builder != null) {
-                    message.append(julHeader.line).append('\n');
+                    message.append(julHeader.line()).append('\n');
                     pending = new Header(builder, message.length());
                     message.append(line);
                     julLevel = label;
@@ -106,7 +98,7 @@ final class TextLogParser {
                 return;
             }
         }
-        if (julLevel != null && line.isEmpty() && message.indexOf("\n", pending.bodyOffset) >= 0) {
+        if (julLevel != null && line.isEmpty() && message.indexOf("\n", pending.bodyOffset()) >= 0) {
             finish(output);
             return;
         }
@@ -192,8 +184,8 @@ final class TextLogParser {
         if (fields.containsKey(key)) return (String) fields.get(key);
         Object value = fields;
         for (String part : key.split("\\.")) {
-            if (!(value instanceof Map)) return null;
-            value = ((Map<?, ?>) value).get(part);
+            if (!(value instanceof Map<?, ?> nested)) return null;
+            value = nested.get(part);
         }
         return (String) value;
     }
@@ -227,8 +219,7 @@ final class TextLogParser {
                 || !(fields.get("loggerName") instanceof String)
                 || !(fields.get("level") instanceof String)) return null;
         Instant timestamp;
-        if (fields.get("instant") instanceof Map) {
-            Map<?, ?> instant = (Map<?, ?>) fields.get("instant");
+        if (fields.get("instant") instanceof Map<?, ?> instant) {
             long seconds = Long.parseLong(String.valueOf(instant.get("epochSecond")));
             int nanos = Integer.parseInt(String.valueOf(instant.get("nanoOfSecond")));
             if (nanos < 0 || nanos >= 1000000000) return null;
@@ -259,15 +250,13 @@ final class TextLogParser {
         if (text == null) {
             return null;
         }
-        String priority = String.valueOf(fields.get("PRIORITY"));
-        Level level = Level.INFO;
-        if (priority.matches("[0-3]")) {
-            level = Level.ERROR;
-        } else if ("4".equals(priority)) {
-            level = Level.WARN;
-        } else if ("7".equals(priority)) {
-            level = Level.DEBUG;
-        }
+        Level level =
+                switch (String.valueOf(fields.get("PRIORITY"))) {
+                    case "0", "1", "2", "3" -> Level.ERROR;
+                    case "4" -> Level.WARN;
+                    case "7" -> Level.DEBUG;
+                    default -> Level.INFO;
+                };
         ChainsawLoggingEvent event = new ChainsawLoggingEventBuilder()
                 .setTimestamp(Instant.ofEpochSecond(micros / 1000000, micros % 1000000 * 1000))
                 .setLogger(source)
@@ -318,13 +307,13 @@ final class TextLogParser {
                     .setTimestamp(Instant.now())
                     .setLogger(source)
                     .setLevel(Level.INFO)
-                    .setMessage(julHeader.line)
+                    .setMessage(julHeader.line())
                     .create());
             julHeader = null;
         }
         if (pending != null) {
-            var event = pending.builder
-                    .setMessage(message.toString(), pending.bodyOffset)
+            var event = pending.builder()
+                    .setMessage(message.toString(), pending.bodyOffset())
                     .create();
             if (julLevel != null) {
                 event.setProperty("JUL_LEVEL", julLevel);
