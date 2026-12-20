@@ -19,10 +19,7 @@ package org.apache.log4j.chainsaw;
 import java.time.Instant;
 import java.util.List;
 import javax.swing.SwingUtilities;
-import org.apache.log4j.chainsaw.logevents.ChainsawLoggingEvent;
 import org.apache.log4j.chainsaw.logevents.ChainsawLoggingEventBuilder;
-import org.apache.log4j.chainsaw.receiver.ChainsawReceiver;
-import org.apache.log4j.chainsaw.receiver.ChainsawReceiverSkeleton;
 import org.apache.logging.log4j.core.LogEvent;
 import org.apache.logging.log4j.core.appender.AbstractAppender;
 import org.apache.logging.log4j.core.config.Property;
@@ -33,7 +30,8 @@ import org.apache.logging.log4j.core.config.plugins.PluginFactory;
 @Plugin(name = "ChainsawAppender", category = "Core", elementType = "appender", printObject = true)
 public final class ChainsawAppender extends AbstractAppender {
 
-    private final ChainsawAppenderReceiver receiver = new ChainsawAppenderReceiver();
+    private volatile ChainsawEventBatchListener listener;
+    private volatile boolean paused;
 
     // Rendering a log row can itself produce log events. Only the Swing thread accesses this flag.
     private boolean delivering;
@@ -54,7 +52,8 @@ public final class ChainsawAppender extends AbstractAppender {
 
     @Override
     public void append(final LogEvent event) {
-        if (!isStarted() || receiver.getPaused() || (SwingUtilities.isEventDispatchThread() && delivering)) {
+        ChainsawEventBatchListener target = listener;
+        if (target == null || !isStarted() || paused || (SwingUtilities.isEventDispatchThread() && delivering)) {
             return;
         }
         ChainsawLoggingEventBuilder builder = new ChainsawLoggingEventBuilder();
@@ -67,10 +66,10 @@ public final class ChainsawAppender extends AbstractAppender {
 
         var batch = List.of(builder.create());
         SwingUtilities.invokeLater(() -> {
-            if (isStarted() && !receiver.getPaused()) {
+            if (isStarted() && !paused && listener == target) {
                 delivering = true;
                 try {
-                    receiver.deliver(batch);
+                    target.receiveChainsawEventBatch(batch);
                 } finally {
                     delivering = false;
                 }
@@ -78,19 +77,11 @@ public final class ChainsawAppender extends AbstractAppender {
         });
     }
 
-    public ChainsawReceiver getReceiver() {
-        return receiver;
+    public void setBatchListener(ChainsawEventBatchListener listener) {
+        this.listener = listener;
     }
 
-    static class ChainsawAppenderReceiver extends ChainsawReceiverSkeleton {
-        void deliver(List<ChainsawLoggingEvent> events) {
-            deliverBatch(events);
-        }
-
-        @Override
-        public void start() {}
-
-        @Override
-        public void shutdown() {}
+    public void setPaused(boolean paused) {
+        this.paused = paused;
     }
 }

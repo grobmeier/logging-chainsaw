@@ -40,7 +40,7 @@ public class ChainsawAppenderTest {
             assertNotNull("Log4j must discover ChainsawAppender", appender);
             assertTrue(appender.isStarted());
             List<ChainsawLoggingEvent> rows = new ArrayList<>();
-            appender.getReceiver().addChainsawEventBatchListener(batch -> {
+            appender.setBatchListener(batch -> {
                 rows.addAll(batch);
                 if (rows.size() == 1) {
                     context.getLogger("internal.render").debug("rendering the first row");
@@ -70,14 +70,14 @@ public class ChainsawAppenderTest {
         appender.start();
         try {
             List<ChainsawLoggingEvent> rows = new ArrayList<>();
-            appender.getReceiver().addChainsawEventBatchListener(rows::addAll);
-            appender.getReceiver().setPaused(true);
+            appender.setBatchListener(rows::addAll);
+            appender.setPaused(true);
             appender.append(Log4jLogEvent.newBuilder()
                     .setMessage(new SimpleMessage("paused"))
                     .build());
             SwingUtilities.invokeAndWait(() -> {});
             assertTrue(rows.isEmpty());
-            appender.getReceiver().setPaused(false);
+            appender.setPaused(false);
             SwingUtilities.invokeAndWait(() -> {
                 appender.append(Log4jLogEvent.newBuilder()
                         .setMessage(new SimpleMessage("pending"))
