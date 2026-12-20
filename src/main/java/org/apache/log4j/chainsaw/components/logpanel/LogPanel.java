@@ -2576,6 +2576,7 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
         retentionWarning.setVisible(false);
         tableModel.clearModel();
         searchModel.clearModel();
+        logTreePanel.clearServices();
 
         synchronized (detail) {
             detailPaneUpdater.setSelectedRow(-1);
@@ -2737,6 +2738,7 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
          * EventContainer is a LoggerNameModel imp, use that for notifing
          */
         tableModel.addLoggerName(event.m_logger);
+        logTreePanel.serviceAdded(event.getProperty("SERVICE"));
 
         filterModel.processNewLoggingEvent(event);
     }
