@@ -23,6 +23,7 @@ import java.security.PermissionCollection;
 import java.security.Permissions;
 import java.security.Policy;
 import java.util.Locale;
+import java.util.Properties;
 import javax.swing.*;
 import org.apache.commons.configuration2.AbstractConfiguration;
 import org.apache.log4j.chainsaw.components.splash.SplashViewer;
@@ -36,11 +37,19 @@ import org.apache.logging.log4j.core.LoggerContext;
 public class ChainsawStarter {
     private static final Logger logger = LogManager.getLogger(ChainsawStarter.class);
 
+    static void configureGraphics(String openGL, Properties settings) {
+        if (Boolean.parseBoolean(openGL)) {
+            settings.setProperty("sun.java2d.opengl", "true");
+            settings.setProperty("sun.java2d.metal", "false");
+        }
+    }
+
     /**
      * Starts Chainsaw by attaching a new instance to the Log4J main root Logger
      * via a ChainsawAppender, and activates itself
      */
     public static void main(String[] args) {
+        configureGraphics(System.getenv("CHAINSAW_OPENGL"), System.getProperties());
         if (OSXIntegration.IS_OSX) {
             System.setProperty("apple.laf.useScreenMenuBar", "true");
         }
