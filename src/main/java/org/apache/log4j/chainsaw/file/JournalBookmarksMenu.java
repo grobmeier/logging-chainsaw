@@ -58,6 +58,7 @@ public final class JournalBookmarksMenu extends JMenu {
             addSeparator();
         }
         add("Add SSH journal…").addActionListener(event -> createBookmark());
+        add(new DockerMenu(ui));
         if (remove.getItemCount() > 0) {
             add(remove);
         }

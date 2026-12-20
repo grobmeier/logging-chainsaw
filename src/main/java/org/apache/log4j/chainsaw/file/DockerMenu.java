@@ -1,0 +1,195 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to you under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package org.apache.log4j.chainsaw.file;
+
+import java.io.IOException;
+import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.List;
+import java.util.concurrent.ExecutionException;
+import javax.swing.*;
+import org.apache.log4j.chainsaw.logui.LogUI;
+import org.apache.log4j.chainsaw.prefs.SettingsManager;
+
+final class DockerMenu extends JMenu {
+    private static final java.util.function.Supplier<ProcessBuilder> CLI = () -> new ProcessBuilder("docker");
+    private final Path directory =
+            SettingsManager.getSettingsDirectory().toPath().resolve("docker");
+    private final LogUI ui;
+
+    DockerMenu(LogUI ui) {
+        super("Docker");
+        this.ui = ui;
+        refresh();
+    }
+
+    private void refresh() {
+        removeAll();
+        add("Add container…").addActionListener(e -> create());
+        String[] files = directory.toFile().list((dir, file) -> file.endsWith(".properties"));
+        if (files == null || files.length == 0) return;
+        Arrays.sort(files);
+        addSeparator();
+        JMenu remove = new JMenu("Remove bookmark");
+        for (String file : files) {
+            String name = file.substring(0, file.length() - 11);
+            try {
+                var bookmark = DockerBookmark.load(directory, name);
+                var item = add(name);
+                item.setToolTipText(bookmark.context + " · " + bookmark.target);
+                item.addActionListener(e -> discover(bookmark.context, bookmark));
+            } catch (IOException | IllegalArgumentException invalid) {
+                add("Unavailable · " + name).setEnabled(false);
+            }
+            remove.add(name).addActionListener(e -> {
+                if (JOptionPane.showConfirmDialog(
+                                ui, "Remove Docker bookmark " + name + "?", "Docker", JOptionPane.YES_NO_OPTION)
+                        != JOptionPane.YES_OPTION) return;
+                try {
+                    Files.delete(directory.resolve(file));
+                    refresh();
+                } catch (IOException ex) {
+                    error(ex.getMessage());
+                }
+            });
+        }
+        add(remove);
+    }
+
+    private void create() {
+        String context = JOptionPane.showInputDialog(ui, "Docker context name", "default");
+        if (context != null) discover(context.trim(), null);
+    }
+
+    private void discover(String context, DockerBookmark saved) {
+        setEnabled(false);
+        setText("Listing containers…");
+        new SwingWorker<List<DockerBookmark.Container>, Void>() {
+            @Override
+            protected List<DockerBookmark.Container> doInBackground() throws Exception {
+                return saved == null ? DockerBookmark.running(CLI, context) : saved.matches(CLI);
+            }
+
+            @Override
+            protected void done() {
+                setText("Docker");
+                setEnabled(true);
+                if (!ui.isDisplayable()) return;
+                try {
+                    var choices = get();
+                    if (choices.isEmpty()) {
+                        error("No matching running container in " + context + ".");
+                        return;
+                    }
+                    var selected = choices.get(0);
+                    if (saved == null || choices.size() > 1) {
+                        selected = (DockerBookmark.Container) JOptionPane.showInputDialog(
+                                ui,
+                                "Running containers in " + context,
+                                "Docker logs",
+                                JOptionPane.PLAIN_MESSAGE,
+                                null,
+                                choices.toArray(),
+                                selected);
+                        if (selected == null) return;
+                    }
+                    if (saved == null) configure(context, selected);
+                    else open(saved, selected);
+                } catch (ExecutionException ex) {
+                    error(ex.getCause().getMessage());
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+        }.execute();
+    }
+
+    private void configure(String context, DockerBookmark.Container selected) {
+        var name = new JTextField(selected.name.replaceAll("[^a-zA-Z0-9_-]", "-"), 28);
+        var tail = new JSpinner(new SpinnerNumberModel(250, 1, 10000, 100));
+        var follow = new JCheckBox("Follow new events", true);
+        var compose =
+                new JCheckBox("Track Compose service " + selected.project + "/" + selected.service, selected.compose());
+        compose.setVisible(selected.compose());
+        var custom = new JCheckBox("Preview a Java layout before saving");
+        Object[] fields = {
+            context + " · " + selected.name,
+            "Bookmark name",
+            name,
+            "Initial lines per stream (1–10,000)",
+            tail,
+            follow,
+            compose,
+            custom
+        };
+        while (JOptionPane.showConfirmDialog(
+                        ui,
+                        fields,
+                        "Save and open Docker logs",
+                        JOptionPane.OK_CANCEL_OPTION,
+                        JOptionPane.PLAIN_MESSAGE)
+                == JOptionPane.OK_OPTION) {
+            try {
+                tail.commitEdit();
+                String dialect = "";
+                String pattern = "";
+                if (custom.isSelected()) {
+                    var preview = new LayoutPreview();
+                    while (preview.approvedLayout() == null) {
+                        if (JOptionPane.showConfirmDialog(
+                                        ui,
+                                        preview,
+                                        "Preview Java layout",
+                                        JOptionPane.OK_CANCEL_OPTION,
+                                        JOptionPane.PLAIN_MESSAGE)
+                                != JOptionPane.OK_OPTION) return;
+                        if (preview.approvedLayout() == null) error("Preview a matching header first.");
+                    }
+                    dialect = preview.dialect.getSelectedIndex() == 0 ? "LOG4J2" : "LOGBACK";
+                    pattern = preview.pattern.getText();
+                }
+                var bookmark = new DockerBookmark(
+                        name.getText().trim(),
+                        context,
+                        selected,
+                        compose.isSelected(),
+                        (Integer) tail.getValue(),
+                        follow.isSelected(),
+                        dialect,
+                        pattern);
+                bookmark.save(directory);
+                refresh();
+                open(bookmark, selected);
+                return;
+            } catch (FileAlreadyExistsException duplicate) {
+                error("Choose a different Docker bookmark name.");
+            } catch (java.text.ParseException | IOException | IllegalArgumentException ex) {
+                error(ex.getMessage());
+            }
+        }
+    }
+
+    private void open(DockerBookmark bookmark, DockerBookmark.Container selected) {
+        ui.openDockerLog(bookmark.source(CLI, selected, ui::streamStatus));
+    }
+
+    private void error(String text) {
+        JOptionPane.showMessageDialog(ui, text, "Docker logs", JOptionPane.WARNING_MESSAGE);
+    }
+}

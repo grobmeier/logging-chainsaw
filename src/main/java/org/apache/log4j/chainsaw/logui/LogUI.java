@@ -242,7 +242,11 @@ public class LogUI extends JFrame {
         });
     }
 
-    private void streamStatus(String message) {
+    public void openDockerLog(TextLogSource source) {
+        openTextLog(source, "Opening ");
+    }
+
+    public void streamStatus(String message) {
         EventQueue.invokeLater(() -> {
             statusBar.setMessage(message);
             chainsawToolBarAndMenus.stateChange();
