@@ -31,6 +31,10 @@ More information can be found on the Chainsaw website: http://logging.apache.org
 
 Please start the ChainsawStarter class, which has a main method.
 
+On macOS, set the environment variable `CHAINSAW_OPENGL=true` before starting
+Chainsaw to request the Java2D OpenGL pipeline. The JVM must support OpenGL.
+Unset the variable and restart Chainsaw to restore the JVM defaults.
+
 ## Select a theme
 
 On macOS, open the application preferences from the application menu.
