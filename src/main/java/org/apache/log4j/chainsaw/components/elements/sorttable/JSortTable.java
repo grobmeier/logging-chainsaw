@@ -17,6 +17,7 @@
 package org.apache.log4j.chainsaw.components.elements.sorttable;
 
 import com.formdev.flatlaf.FlatLaf;
+import java.awt.Dimension;
 import java.awt.Point;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
@@ -37,6 +38,7 @@ import javax.swing.table.TableColumnModel;
 import org.apache.log4j.chainsaw.ChainsawColumns;
 import org.apache.log4j.chainsaw.ChainsawConstants;
 import org.apache.log4j.chainsaw.SortTableModel;
+import org.apache.log4j.chainsaw.components.logpanel.LogPanelPreferenceModel;
 import org.apache.log4j.chainsaw.helper.SwingHelper;
 
 /**
@@ -239,27 +241,64 @@ public class JSortTable extends JTable implements MouseListener {
         }
     }
 
+    @Override
+    public Dimension getPreferredSize() {
+        Dimension size = super.getPreferredSize();
+        if (getAutoResizeMode() == AUTO_RESIZE_OFF && !isPreferredSizeSet()) {
+            size.width -= Math.max(0, layoutColumns(this, false));
+        }
+        return size;
+    }
+
     static boolean layoutMessage(JTable table) {
+        return layoutColumns(table, true) >= 0;
+    }
+
+    // Only compress untouched columns before Message. Keep horizontal scrolling for long messages.
+    private static int layoutColumns(JTable table, boolean apply) {
         TableColumnModel columns = table.getColumnModel();
-        TableColumn message = null;
+        int before = 0;
+        int messageIndex = 0;
+        while (messageIndex < columns.getColumnCount()) {
+            TableColumn column = columns.getColumn(messageIndex);
+            if (ChainsawConstants.MESSAGE_COL_NAME.equalsIgnoreCase(String.valueOf(column.getHeaderValue()))) break;
+            before += column.getPreferredWidth();
+            messageIndex++;
+        }
+        if (messageIndex == columns.getColumnCount()) return -1;
+
+        int needed = table.getParent() instanceof JViewport viewport && viewport.getWidth() > 0
+                ? Math.max(0, before + 240 - viewport.getWidth())
+                : 0;
+        int saved = 0;
         int available = table.getWidth();
         for (int i = 0; i < columns.getColumnCount(); i++) {
+            if (i == messageIndex) continue;
             TableColumn column = columns.getColumn(i);
-            if (ChainsawConstants.MESSAGE_COL_NAME.equalsIgnoreCase(String.valueOf(column.getHeaderValue()))) {
-                message = column;
-            } else {
-                available -= column.getPreferredWidth();
+            int width = column.getPreferredWidth();
+            if (i < messageIndex && saved < needed && column.getResizable()) {
+                String name = String.valueOf(column.getHeaderValue());
+                if (LogPanelPreferenceModel.hasDefaultWidth(name, width)) {
+                    int minimum =
+                            switch (name) {
+                                case ChainsawConstants.ID_COL_NAME -> 52;
+                                case ChainsawConstants.LOG4J_MARKER_COL_NAME -> 42;
+                                case ChainsawConstants.LEVEL_COL_NAME -> 65;
+                                case ChainsawConstants.LOGGER_COL_NAME -> 80;
+                                default -> width;
+                            };
+                    int reduction =
+                            Math.min(needed - saved, Math.max(0, width - Math.max(minimum, column.getMinWidth())));
+                    width -= reduction;
+                    saved += reduction;
+                }
             }
+            if (apply) column.setWidth(width);
+            available -= width;
         }
-        if (message == null) {
-            return false;
-        }
-        for (int i = 0; i < columns.getColumnCount(); i++) {
-            TableColumn column = columns.getColumn(i);
-            column.setWidth(
-                    column == message ? Math.max(available, column.getPreferredWidth()) : column.getPreferredWidth());
-        }
-        return true;
+        TableColumn message = columns.getColumn(messageIndex);
+        if (apply) message.setWidth(Math.max(available, message.getPreferredWidth()));
+        return saved;
     }
 
     public void changeSelection(int rowIndex, int columnIndex, boolean toggle, boolean extend) {

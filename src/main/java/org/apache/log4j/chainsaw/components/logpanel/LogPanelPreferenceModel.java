@@ -440,6 +440,10 @@ public class LogPanelPreferenceModel {
         tabConfig.setProperty(CONVERSION_PATTERN, conversionPatternDefault);
     }
 
+    public static boolean hasDefaultWidth(String name, int width) {
+        return defaultOrderedColumnNamesAndWidths.getOrDefault(name, -1) == width;
+    }
+
     public Map<String, Integer> getAllColumnNamesAndWidths() {
         return defaultOrderedColumnNamesAndWidths;
     }
