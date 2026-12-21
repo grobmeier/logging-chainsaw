@@ -25,13 +25,16 @@ import org.apache.log4j.chainsaw.source.JavaLayout;
 import org.apache.log4j.chainsaw.source.JavaLayoutConfiguration;
 
 final class LayoutPreview extends JPanel {
-    final JComboBox<String> dialect = new JComboBox<>(new String[] {"Log4j 2", "Logback", "JSON Lines"});
+    final JComboBox<String> dialect = new JComboBox<>(new String[] {"Log4j 2", "Logback", "JSON Lines", "JSON paths"});
     final JTextField pattern = new JTextField("%d{HH:mm:ss.SSS} [%thread] %-5level %logger - %msg%n", 45);
     final JTextArea samples = new JTextArea(5, 65);
     final DefaultTableModel results = new DefaultTableModel(new String[] {"Raw line", "Parsed fields"}, 0);
     private final JLabel status = new JLabel();
     private JavaLayout approved;
     private boolean approvedJson;
+    private String paths = "time=timestamp level=level logger=logger message=message";
+    private String previousPattern;
+
     private final JButton load = new JButton("Import configuration…");
 
     LayoutPreview() {
@@ -46,9 +49,9 @@ final class LayoutPreview extends JPanel {
         JButton preview = new JButton("Preview");
         preview.addActionListener(e -> preview());
         options.add(preview, BorderLayout.EAST);
-        options.add(
-                new JLabel("Paste sample lines below. Times without a date use today in the local time zone."),
-                BorderLayout.SOUTH);
+        String help = "Paste sample lines below. Times without a date use today in the local time zone.";
+        JLabel hint = new JLabel(help);
+        options.add(hint, BorderLayout.SOUTH);
         add(options, BorderLayout.NORTH);
         JPanel rows = new JPanel(new GridLayout(2, 1, 0, 6));
         rows.add(new JScrollPane(samples));
@@ -84,7 +87,22 @@ final class LayoutPreview extends JPanel {
         pattern.getDocument().addDocumentListener(edits);
         samples.getDocument().addDocumentListener(edits);
         dialect.addActionListener(e -> {
-            pattern.setEnabled(dialect.getSelectedIndex() != 2);
+            int index = dialect.getSelectedIndex();
+            if (index == 3 && previousPattern == null) {
+                previousPattern = pattern.getText();
+                pattern.setText(paths);
+            } else if (index != 3 && previousPattern != null) {
+                paths = pattern.getText();
+                pattern.setText(previousPattern);
+                previousPattern = null;
+            }
+            hint.setText(
+                    switch (index) {
+                        case 2 -> "Paste one JSON object per line. Select JSON paths for custom field names.";
+                        case 3 -> "Use dotted paths such as message=body.text. Optional fields include thread, context and exception.";
+                        default -> help;
+                    });
+            pattern.setEnabled(index != 2);
             resetPreview();
         });
         resetPreview();
@@ -167,10 +185,19 @@ final class LayoutPreview extends JPanel {
 
     record BookmarkLayout(String dialect, String pattern) {}
 
+    private JavaLayout.Dialect selectedDialect() {
+        return switch (dialect.getSelectedIndex()) {
+            case 0 -> JavaLayout.Dialect.LOG4J2;
+            case 1 -> JavaLayout.Dialect.LOGBACK;
+            case 3 -> JavaLayout.Dialect.JSON;
+            default -> throw new IllegalStateException("Automatic JSON has no pattern.");
+        };
+    }
+
     BookmarkLayout bookmarkLayout() {
         if (!hasApproval()) throw new IllegalStateException("Preview a matching sample first.");
         if (approvedJson) return new BookmarkLayout("", "");
-        return new BookmarkLayout(dialect.getSelectedIndex() == 0 ? "LOG4J2" : "LOGBACK", pattern.getText());
+        return new BookmarkLayout(selectedDialect().name(), pattern.getText());
     }
 
     JavaLayout approvedLayout() {
@@ -185,13 +212,17 @@ final class LayoutPreview extends JPanel {
         }
         try {
             boolean json = dialect.getSelectedIndex() == 2;
-            JavaLayout layout = json
-                    ? null
-                    : JavaLayout.compile(
-                            dialect.getSelectedIndex() == 0 ? JavaLayout.Dialect.LOG4J2 : JavaLayout.Dialect.LOGBACK,
-                            pattern.getText());
+            String sample = samples.getText();
+            if (dialect.getSelectedIndex() >= 2
+                    && sample.stripLeading().startsWith("[")
+                    && sample.stripTrailing().endsWith("]")) {
+                status.setText(
+                        "This sample is an array. Paste one JSON object per line without the outer brackets or commas.");
+                return;
+            }
+            JavaLayout layout = json ? null : JavaLayout.compile(selectedDialect(), pattern.getText());
             int matches = 0;
-            for (String line : samples.getText().lines().limit(100).toArray(String[]::new)) {
+            for (String line : sample.lines().limit(100).toArray(String[]::new)) {
                 String fields = json ? JavaLayout.previewJson(line) : layout.preview(line);
                 if (fields != null) matches++;
                 results.addRow(new Object[] {line, fields == null ? "Raw line" : fields});
