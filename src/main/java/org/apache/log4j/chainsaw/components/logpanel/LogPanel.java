@@ -1682,12 +1682,14 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
         getActionMap().put("FindClear", findClearAction);
         getActionMap().put("FilterClear", filterClearAction);
 
-        addQueryField(upperPanel, "Refine", filterCombo, filterText, filterClearAction, "LEVEL >= WARN");
-        upperPanel.add(Box.createHorizontalStrut(12));
-        addQueryField(upperPanel, "Find", findCombo, findText, findClearAction, "MSG ~= 'timeout'");
-        upperPanel.add(ElementFactory.createFindPreviousButton(this::findPrevious));
-        upperPanel.add(ElementFactory.createFindNextButton(this::findNext));
-        upperPanel.add(Box.createHorizontalStrut(8));
+        Box refine = Box.createHorizontalBox();
+        Box find = Box.createHorizontalBox();
+        addQueryField(refine, "Refine", filterCombo, filterText, filterClearAction, "LEVEL >= WARN");
+        refine.add(Box.createHorizontalStrut(12));
+        addQueryField(find, "Find", findCombo, findText, findClearAction, "MSG ~= 'timeout'");
+        find.add(ElementFactory.createFindPreviousButton(this::findPrevious));
+        find.add(ElementFactory.createFindNextButton(this::findNext));
+        find.add(Box.createHorizontalStrut(8));
 
         JMenu history = new JMenu("History");
         history.add(forgetExpression("Refine", filterText));
@@ -1701,17 +1703,33 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
         JMenuBar menu = new JMenuBar();
         menu.setBorderPainted(false);
         menu.add(history);
-        upperPanel.add(menu);
+        find.add(menu);
+        upperPanel.add(refine);
+        upperPanel.add(find);
+        upperPanel.addComponentListener(new ComponentAdapter() {
+            private boolean stacked;
+
+            @Override
+            public void componentResized(ComponentEvent event) {
+                int minimum = refine.getMinimumSize().width + find.getMinimumSize().width;
+                boolean narrow = upperPanel.getWidth() < minimum + 100;
+                if (stacked == narrow) return;
+                stacked = narrow;
+                upperPanel.setLayout(new BoxLayout(upperPanel, stacked ? BoxLayout.Y_AXIS : BoxLayout.X_AXIS));
+                upperPanel.revalidate();
+            }
+        });
         return upperPanel;
     }
 
     private static void addQueryField(
-            JPanel bar, String name, AutoFilterComboBox combo, JTextField editor, Action clear, String example) {
+            JComponent bar, String name, AutoFilterComboBox combo, JTextField editor, Action clear, String example) {
         JLabel label = new JLabel(name);
         label.setLabelFor(editor);
         bar.add(label);
         bar.add(Box.createHorizontalStrut(6));
         combo.putClientProperty("JTextField.placeholderText", example);
+        combo.setMinimumSize(new Dimension(64, combo.getPreferredSize().height));
         bar.add(combo);
         JButton button = new JButton(clear);
         button.setText("×");
