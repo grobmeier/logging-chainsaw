@@ -47,6 +47,35 @@ public class JSortTableTest {
     }
 
     @Test
+    public void makesRoomForMessagesWithoutOverwritingPreferredWidths() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            var table = new JTable(
+                    new Object[][] {}, new String[] {"ID", "TIMESTAMP", "MARKER", "LEVEL", "LOGGER", "MESSAGE"});
+            table.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
+            int[] widths = {75, 100, 120, 75, 125, 650};
+            for (int i = 0; i < widths.length; i++)
+                table.getColumnModel().getColumn(i).setPreferredWidth(widths[i]);
+            var viewport = new JViewport();
+            viewport.setView(table);
+            table.setSize(989, 400);
+            viewport.setSize(461, 200);
+            JSortTable.layoutMessage(table);
+            assertTrue(table.getCellRect(0, 5, true).x <= 341);
+            assertEquals(650, table.getColumn("MESSAGE").getWidth());
+            assertEquals(120, table.getColumn("MARKER").getPreferredWidth());
+            viewport.setSize(1300, 200);
+            table.setSize(1300, 400);
+            JSortTable.layoutMessage(table);
+            assertEquals(120, table.getColumn("MARKER").getWidth());
+            assertEquals(805, table.getColumn("MESSAGE").getWidth());
+            table.getColumn("LOGGER").setPreferredWidth(185);
+            viewport.setSize(581, 200);
+            JSortTable.layoutMessage(table);
+            assertEquals(185, table.getColumn("LOGGER").getWidth());
+        });
+    }
+
+    @Test
     public void macAccessibilityTracksTheViewportAndSelectionAtCapacity() throws Exception {
         org.junit.Assume.assumeTrue(SwingHelper.isMacOSX());
         SwingUtilities.invokeAndWait(() -> {
