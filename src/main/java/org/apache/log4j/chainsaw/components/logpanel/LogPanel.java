@@ -3255,91 +3255,33 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
     }
 
     private class EventTimeDeltaMatchThumbnail extends AbstractEventMatchThumbnail {
+        private BitSet gaps;
+
         public EventTimeDeltaMatchThumbnail() {
-            super();
-            initializeLists();
+            tableModel.addTableModelListener(e -> {
+                gaps = null;
+                if (getToolTipText() != null) setToolTipText(null);
+            });
         }
 
-        boolean primaryMatches(ThumbnailLoggingEventWrapper wrapper) {
-            String millisDelta = wrapper.loggingEventWrapper
-                    .getLoggingEvent()
-                    .getProperty(ChainsawConstants.MILLIS_DELTA_COL_NAME_LOWERCASE);
-            if (millisDelta != null && !millisDelta.trim().isEmpty()) {
-                long millisDeltaLong = Long.parseLong(millisDelta);
-                // arbitrary
-                return millisDeltaLong >= 1000;
-            }
-            return false;
-        }
-
-        boolean secondaryMatches(ThumbnailLoggingEventWrapper wrapper) {
-            // secondary is not used
-            return false;
-        }
-
-        private void initializeLists() {
-            secondaryList.clear();
-            primaryList.clear();
-
-            int i = 0;
-            for (Object o : tableModel.getFilteredEvents()) {
-                LoggingEventWrapper loggingEventWrapper = (LoggingEventWrapper) o;
-                ThumbnailLoggingEventWrapper wrapper = new ThumbnailLoggingEventWrapper(i, loggingEventWrapper);
-                i++;
-                // only add if there is a color defined
-                if (primaryMatches(wrapper)) {
-                    primaryList.add(wrapper);
+        @Override
+        ThumbnailLoggingEventWrapper getClosestRow(int target) {
+            // Only pointer interaction needs gap positions. Never retain the events themselves.
+            if (gaps == null) {
+                int size = tableModel.getRowCount();
+                gaps = new BitSet(size);
+                for (int i = 0; i < size; i++) {
+                    var row = tableModel.getRow(i);
+                    if (row == null) break;
+                    String delta = row.getLoggingEvent().getProperty(ChainsawConstants.MILLIS_DELTA_COL_NAME_LOWERCASE);
+                    if (delta != null && !delta.isBlank() && Long.parseLong(delta) >= 1000) gaps.set(i);
                 }
             }
-            revalidate();
-            repaint();
-        }
-
-        public void paintComponent(Graphics g) {
-            super.paintComponent(g);
-
-            int rowCount = table.getRowCount();
-            if (rowCount == 0) {
-                return;
-            }
-            // use event pane height as reference height - max component height will be extended by event height if
-            // last row is rendered, so subtract here
-            int height = eventsPane.getHeight();
-            int maxHeight = Math.min(maxEventHeight, (height / rowCount));
-            int minHeight = Math.max(1, maxHeight);
-            int componentHeight = height - minHeight;
-            int eventHeight = minHeight;
-
-            // draw all events
-            for (Object aPrimaryList : primaryList) {
-                ThumbnailLoggingEventWrapper wrapper = (ThumbnailLoggingEventWrapper) aPrimaryList;
-                if (primaryMatches(wrapper)) {
-                    float ratio = (wrapper.rowNum / (float) rowCount);
-                    //                System.out.println("error - ratio: " + ratio + ", component height: " +
-                    // componentHeight);
-                    int verticalLocation = (int) (componentHeight * ratio);
-
-                    int startX = 1;
-                    int width = getWidth() - (startX * 2);
-                    // max out at 50, min 2...
-                    String millisDelta = wrapper.loggingEventWrapper
-                            .getLoggingEvent()
-                            .getProperty(ChainsawConstants.MILLIS_DELTA_COL_NAME_LOWERCASE);
-                    long millisDeltaLong = Long.parseLong(millisDelta);
-                    long delta = Math.min(ChainsawConstants.MILLIS_DELTA_RENDERING_HEIGHT_MAX, Math.max(0, (long)
-                            (millisDeltaLong * ChainsawConstants.MILLIS_DELTA_RENDERING_FACTOR)));
-                    float widthMaxMillisDeltaRenderRatio =
-                            ((float) width / ChainsawConstants.MILLIS_DELTA_RENDERING_HEIGHT_MAX);
-                    int widthToUse = Math.max(2, (int) (delta * widthMaxMillisDeltaRenderRatio));
-                    eventHeight = Math.min(maxEventHeight, eventHeight + 3);
-                    //                            eventHeight = maxEventHeight;
-                    //                    drawEvent(applicationPreferenceModel.getDeltaColor(), (verticalLocation -
-                    // eventHeight + 1), eventHeight, g, startX, widthToUse);
-                    //                System.out.println("painting error - rownum: " + wrapper.rowNum + ", location: " +
-                    // verticalLocation + ", height: " + eventHeight + ", component height: " + componentHeight + ", row
-                    // count: " + rowCount);
-                }
-            }
+            int before = gaps.previousSetBit(target);
+            int after = gaps.nextSetBit(target);
+            int index = before < 0 || (after >= 0 && after - target < target - before) ? after : before;
+            var row = index < 0 ? null : tableModel.getRow(index);
+            return row == null ? null : new ThumbnailLoggingEventWrapper(index, row);
         }
     }
 
@@ -3348,6 +3290,59 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
         public ColorizedEventAndSearchMatchThumbnail() {
             super();
             configureColors();
+            tableModel.addTableModelListener(e -> {
+                boolean hadMarks = !primaryList.isEmpty() || !secondaryList.isEmpty();
+                int size = tableModel.getRowCount();
+                int first = Math.max(0, e.getFirstRow());
+                int last = Math.min(e.getLastRow(), size - 1);
+                if (e.getType() == TableModelEvent.DELETE || e.getFirstRow() < 0) {
+                    first = 0;
+                    last = size - 1;
+                }
+                if (first == 0 && last == size - 1) {
+                    primaryList.clear();
+                    secondaryList.clear();
+                } else if (e.getType() != TableModelEvent.INSERT) {
+                    int from = first;
+                    int to = last;
+                    primaryList.removeIf(mark -> mark.rowNum >= size || (mark.rowNum >= from && mark.rowNum <= to));
+                    secondaryList.removeIf(mark -> mark.rowNum >= size || (mark.rowNum >= from && mark.rowNum <= to));
+                }
+                for (int i = first; i <= last; i++) {
+                    LoggingEventWrapper row = tableModel.getRow(i);
+                    if (row == null) break;
+                    ThumbnailLoggingEventWrapper mark = new ThumbnailLoggingEventWrapper(i, row);
+                    if (primaryMatches(mark)) primaryList.add(mark);
+                    if (secondaryMatches(mark)) secondaryList.add(mark);
+                }
+                // Marker positions depend on the row count, but the strip's size is fixed.
+                if (hadMarks || !primaryList.isEmpty() || !secondaryList.isEmpty()) {
+                    repaint();
+                }
+            });
+        }
+
+        @Override
+        ThumbnailLoggingEventWrapper getClosestRow(int rowToSelect) {
+            ThumbnailLoggingEventWrapper closestRow = null;
+            int rowDelta = Integer.MAX_VALUE;
+            for (Object aSecondaryList : secondaryList) {
+                ThumbnailLoggingEventWrapper event = (ThumbnailLoggingEventWrapper) aSecondaryList;
+                int newRowDelta = Math.abs(rowToSelect - event.rowNum);
+                if (newRowDelta < rowDelta) {
+                    closestRow = event;
+                    rowDelta = newRowDelta;
+                }
+            }
+            for (Object aPrimaryList : primaryList) {
+                ThumbnailLoggingEventWrapper event = (ThumbnailLoggingEventWrapper) aPrimaryList;
+                int newRowDelta = Math.abs(rowToSelect - event.rowNum);
+                if (newRowDelta < rowDelta) {
+                    closestRow = event;
+                    rowDelta = newRowDelta;
+                }
+            }
+            return closestRow;
         }
 
         boolean primaryMatches(ThumbnailLoggingEventWrapper wrapper) {
@@ -3467,42 +3462,9 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
                     }
                 }
             });
-
-            tableModel.addTableModelListener(e -> {
-                boolean hadMarks = !primaryList.isEmpty() || !secondaryList.isEmpty();
-                int size = tableModel.getRowCount();
-                int first = Math.max(0, e.getFirstRow());
-                int last = Math.min(e.getLastRow(), size - 1);
-                if (e.getType() == TableModelEvent.DELETE || e.getFirstRow() < 0) {
-                    first = 0;
-                    last = size - 1;
-                }
-                if (first == 0 && last == size - 1) {
-                    primaryList.clear();
-                    secondaryList.clear();
-                } else if (e.getType() != TableModelEvent.INSERT) {
-                    int from = first;
-                    int to = last;
-                    primaryList.removeIf(mark -> mark.rowNum >= size || (mark.rowNum >= from && mark.rowNum <= to));
-                    secondaryList.removeIf(mark -> mark.rowNum >= size || (mark.rowNum >= from && mark.rowNum <= to));
-                }
-                for (int i = first; i <= last; i++) {
-                    LoggingEventWrapper row = tableModel.getRow(i);
-                    if (row == null) break;
-                    ThumbnailLoggingEventWrapper mark = new ThumbnailLoggingEventWrapper(i, row);
-                    if (primaryMatches(mark)) primaryList.add(mark);
-                    if (secondaryMatches(mark)) secondaryList.add(mark);
-                }
-                // Marker positions depend on the row count, but the strip's size is fixed.
-                if (hadMarks || !primaryList.isEmpty() || !secondaryList.isEmpty()) {
-                    repaint();
-                }
-            });
         }
 
-        abstract boolean primaryMatches(ThumbnailLoggingEventWrapper wrapper);
-
-        abstract boolean secondaryMatches(ThumbnailLoggingEventWrapper wrapper);
+        abstract ThumbnailLoggingEventWrapper getClosestRow(int target);
 
         /**
          * Get event wrapper - may be null
@@ -3531,28 +3493,6 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
             // " + clickLocation + ", ratio: " + ratio + ", rowToSelect: " + rowToSelect);
             ThumbnailLoggingEventWrapper event = getClosestRow(rowToSelect);
             return event;
-        }
-
-        private ThumbnailLoggingEventWrapper getClosestRow(int rowToSelect) {
-            ThumbnailLoggingEventWrapper closestRow = null;
-            int rowDelta = Integer.MAX_VALUE;
-            for (Object aSecondaryList : secondaryList) {
-                ThumbnailLoggingEventWrapper event = (ThumbnailLoggingEventWrapper) aSecondaryList;
-                int newRowDelta = Math.abs(rowToSelect - event.rowNum);
-                if (newRowDelta < rowDelta) {
-                    closestRow = event;
-                    rowDelta = newRowDelta;
-                }
-            }
-            for (Object aPrimaryList : primaryList) {
-                ThumbnailLoggingEventWrapper event = (ThumbnailLoggingEventWrapper) aPrimaryList;
-                int newRowDelta = Math.abs(rowToSelect - event.rowNum);
-                if (newRowDelta < rowDelta) {
-                    closestRow = event;
-                    rowDelta = newRowDelta;
-                }
-            }
-            return closestRow;
         }
 
         public Point getToolTipLocation(MouseEvent event) {
