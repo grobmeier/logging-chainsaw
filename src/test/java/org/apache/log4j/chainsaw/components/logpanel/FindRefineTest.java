@@ -51,6 +51,60 @@ public class FindRefineTest {
     private LogPanel panel;
 
     @Test
+    public void keepsTheFilteredTailInViewWhenShrinking() throws Exception {
+        assumeFalse(GraphicsEnvironment.isHeadless());
+        String original = System.getProperty("user.home");
+        System.setProperty("user.home", home.getRoot().getAbsolutePath());
+        try {
+            var file = home.newFile("narrow.log");
+            SwingUtilities.invokeAndWait(() -> {
+                ui = new LogUI(new SettingsManager());
+                ui.activateViewer();
+                ui.openLogFile(file, false);
+            });
+            SwingUtilities.invokeAndWait(() -> {
+                panel = ui.getCurrentLogPanel();
+                if (!panel.isScrollToBottom()) panel.toggleScrollToBottom();
+                var rows = new ArrayList<ChainsawLoggingEvent>();
+                for (int i = 0; i < 100; i++) rows.add(event("keep"));
+                rows.add(event("discard"));
+                panel.receiveChainsawEventBatch(rows);
+                panel.setRefineFocusText("MSG ~= 'keep'");
+            });
+            await(() -> panel.getFilteredEvents().size() == 100);
+            SwingUtilities.invokeAndWait(() -> {
+                ui.validate();
+                JTable table = visible(panel, JTable.class);
+                var view = (javax.swing.JViewport) table.getParent();
+                int end = table.getCellRect(99, 0, true).y + table.getRowHeight(99);
+                view.setExtentSize(new java.awt.Dimension(420, 200));
+                view.setViewPosition(new java.awt.Point(35, end - 200));
+                table.setRowSelectionInterval(99, 99);
+                view.setExtentSize(new java.awt.Dimension(420, 100));
+                assertEquals(end, view.getViewRect().y + view.getHeight());
+                assertEquals(35, view.getViewPosition().x);
+                assertEquals(99, table.getSelectedRow());
+
+                view.setViewPosition(new java.awt.Point(35, 40));
+                view.setExtentSize(new java.awt.Dimension(420, 80));
+                assertEquals(new java.awt.Point(35, 40), view.getViewPosition());
+                panel.setPaused(true);
+                view.setViewPosition(new java.awt.Point(35, end - 80));
+                view.setExtentSize(new java.awt.Dimension(420, 60));
+                assertEquals(end - 80, view.getViewPosition().y);
+            });
+        } finally {
+            SwingUtilities.invokeAndWait(() -> {
+                if (ui != null) {
+                    ui.getSources().forEach(session -> session.shutdown());
+                    ui.dispose();
+                }
+            });
+            System.setProperty("user.home", original);
+        }
+    }
+
+    @Test
     public void searchControlsFitANarrowWindow() throws Exception {
         assumeFalse(GraphicsEnvironment.isHeadless());
         String original = System.getProperty("user.home");
