@@ -69,7 +69,18 @@ parsing. **Stop Reading** stops the log reader and leaves the container running.
 
 ## Preview a Java layout
 
-Select **File → Open with Java Layout…**. Choose Log4j 2 or Logback.
+Select **File → Open with Java Layout…**. Select **Import Log4j 2…**
+to read a local XML or UTF-8 properties file up to 1 MiB. Choose a Console,
+File or RollingFile appender. Chainsaw reads the layout without starting
+appenders or opening their destinations. It resolves literal properties
+from the same file only. It rejects DTDs and ignores includes.
+
+For PatternLayout, check the imported pattern. For JsonLayout or
+JsonTemplateLayout, paste one JSON object per line. The source uses
+automatic detection for supported JSON fields. Chainsaw does not load
+custom templates or parse complete JSON arrays.
+
+To enter a pattern manually, choose Log4j 2 or Logback.
 Paste the pattern and a few raw log lines. Select **Preview** to compare
 each line with its parsed fields. For example, try this pattern.
 
