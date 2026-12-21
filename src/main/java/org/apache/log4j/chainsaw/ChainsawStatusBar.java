@@ -31,7 +31,7 @@ import org.apache.log4j.chainsaw.logui.LogUI;
  */
 public class ChainsawStatusBar extends JPanel {
     private static final int DELAY_PERIOD = 5000;
-    private static final String DEFAULT_MSG = "Welcome to Chainsaw v2!";
+    private static final String DEFAULT_MSG = "Welcome to Chainsaw!";
     private final JLabel statusMsg = new JLabel(DEFAULT_MSG);
     private final JLabel searchMatchLabel = new JLabel("", SwingConstants.CENTER);
     private final JLabel pausedLabel = new JLabel("", SwingConstants.CENTER);

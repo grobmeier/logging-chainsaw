@@ -42,6 +42,10 @@ public class ToolbarTest {
                 var ui = new LogUI(new SettingsManager());
                 try {
                     ui.activateViewer();
+                    var sizes = ui.getIconImages().stream()
+                            .map(image -> image.getWidth(null))
+                            .toList();
+                    assertTrue(sizes.toString(), sizes.containsAll(java.util.List.of(16, 32, 128, 512)));
                     var content = ui.getContentPane();
                     var toolbar =
                             (JToolBar) ((BorderLayout) content.getLayout()).getLayoutComponent(BorderLayout.NORTH);
