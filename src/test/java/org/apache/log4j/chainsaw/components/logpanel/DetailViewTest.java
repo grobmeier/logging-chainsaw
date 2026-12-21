@@ -54,8 +54,16 @@ public class DetailViewTest {
             assertEquals(trace, copied.get());
             button(toolbar, "Original").doClick(0);
             assertEquals(raw, pane.getText());
+            String json = "{\"message\":\"Failed\",\"extra\":\"<html>\"}";
+            view.showEvent(builder.setMessage("Failed")
+                    .setOriginalJson(json.getBytes(java.nio.charset.StandardCharsets.UTF_8))
+                    .create());
+            button(toolbar, "Original").doClick(0);
+            assertEquals(json, pane.getText());
             view.showEvent(builder.setMessage("Healthy").create());
             assertTrue(pane.getText().contains("Healthy"));
+            button(toolbar, "Original").doClick(0);
+            assertEquals("Healthy", pane.getText());
             assertFalse(button(toolbar, "Copy trace").isEnabled());
             assertFalse(button(toolbar, "Stack trace").isEnabled());
             view.showEvent(null);

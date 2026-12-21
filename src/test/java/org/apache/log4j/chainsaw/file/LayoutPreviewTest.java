@@ -24,6 +24,33 @@ import org.junit.Test;
 
 public class LayoutPreviewTest {
     @Test
+    public void previewsCustomJsonPathsAndSavesOnlyCheckedMappings() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            var panel = new LayoutPreview();
+            panel.dialect.setSelectedItem("JSON paths");
+            String paths = "time=at logger=app level=severity message=body.text";
+            panel.pattern.setText(paths);
+            String line = "{\"at\":123,\"app\":\"api\",\"severity\":\"WARN\",\"body\":{\"text\":\"slow\"}}";
+            panel.samples.setText("[" + line + "]");
+            panel.preview();
+            assertFalse(panel.hasApproval());
+            panel.samples.setText("[\n" + line + "\n]");
+            panel.preview();
+            assertFalse(panel.hasApproval());
+            panel.samples.setText(line);
+            panel.preview();
+            assertTrue(panel.hasApproval());
+            assertEquals("JSON", panel.bookmarkLayout().dialect());
+            assertEquals(paths, panel.bookmarkLayout().pattern());
+            assertTrue(panel.approvedLayout().preview(line).contains("slow"));
+            panel.pattern.setText(paths + " thread=body");
+            assertFalse(panel.hasApproval());
+            panel.preview();
+            assertFalse(panel.hasApproval());
+        });
+    }
+
+    @Test
     public void dockerBookmarksKeepApprovedLogbackPatternsAndUseDetectionForJson() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             var panel = new LayoutPreview();
