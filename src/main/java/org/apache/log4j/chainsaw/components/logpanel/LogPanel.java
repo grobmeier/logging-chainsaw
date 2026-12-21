@@ -3396,94 +3396,40 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
             int componentHeight = height - minHeight;
             int eventHeight = minHeight;
 
-            // draw all non error/warning/marker events
-            for (Object aPrimaryList1 : primaryList) {
-                ThumbnailLoggingEventWrapper wrapper = (ThumbnailLoggingEventWrapper) aPrimaryList1;
-                if (!wrapper.loggingEventWrapper
-                        .getColorRuleBackground()
-                        .equals(ChainsawConstants.COLOR_DEFAULT_BACKGROUND)) {
-                    if (wrapper.loggingEventWrapper.getLoggingEvent().m_level.ordinal() < Level.WARN.ordinal()
-                            && wrapper.loggingEventWrapper
-                                            .getLoggingEvent()
-                                            .getProperty(ChainsawConstants.LOG4J_MARKER_COL_NAME)
-                                    == null) {
-                        float ratio = (wrapper.rowNum / (float) rowCount);
-                        //                System.out.println("error - ratio: " + ratio + ", component height: " +
-                        // componentHeight);
-                        int verticalLocation = (int) (componentHeight * ratio);
-
-                        int startX = 1;
-                        int width = getWidth() - (startX * 2);
-
-                        drawEvent(
-                                wrapper.loggingEventWrapper.getColorRuleBackground(),
-                                verticalLocation,
-                                eventHeight,
-                                g,
-                                startX,
-                                width);
-                        //                System.out.println("painting error - rownum: " + wrapper.rowNum + ", location:
-                        // " + verticalLocation + ", height: " + eventHeight + ", component height: " + componentHeight
-                        // + ", row count: " + rowCount);
-                    }
+            var marks = new OverviewMarks(g);
+            int width = getWidth() - 2;
+            // Keep the original layer order. The lists also serve hit testing and must retain every event.
+            for (var wrapper : primaryList) {
+                var row = wrapper.loggingEventWrapper;
+                var event = row.getLoggingEvent();
+                Color color = row.getColorRuleBackground();
+                if (!color.equals(ChainsawConstants.COLOR_DEFAULT_BACKGROUND)
+                        && event.m_level.ordinal() < Level.WARN.ordinal()
+                        && event.getProperty(ChainsawConstants.LOG4J_MARKER_COL_NAME) == null) {
+                    int location = (int) (componentHeight * (wrapper.rowNum / (float) rowCount));
+                    marks.add(color, location, eventHeight, width);
                 }
             }
 
-            // draw warnings, error, fatal & markers last (full width)
-            for (Object aPrimaryList : primaryList) {
-                ThumbnailLoggingEventWrapper wrapper = (ThumbnailLoggingEventWrapper) aPrimaryList;
-                if (!wrapper.loggingEventWrapper
-                        .getColorRuleBackground()
-                        .equals(ChainsawConstants.COLOR_DEFAULT_BACKGROUND)) {
-                    if (wrapper.loggingEventWrapper.getLoggingEvent().m_level.ordinal() >= Level.WARN.ordinal()
-                            || wrapper.loggingEventWrapper
-                                            .getLoggingEvent()
-                                            .getProperty(ChainsawConstants.LOG4J_MARKER_COL_NAME)
-                                    != null) {
-                        float ratio = (wrapper.rowNum / (float) rowCount);
-                        //                System.out.println("error - ratio: " + ratio + ", component height: " +
-                        // componentHeight);
-                        int verticalLocation = (int) (componentHeight * ratio);
-
-                        int startX = 1;
-                        int width = getWidth() - (startX * 2);
-                        // narrow the color a bit if level is less than warn
-                        // make warnings, errors a little taller
-
-                        eventHeight = Math.min(maxEventHeight, eventHeight + 3);
-                        //                            eventHeight = maxEventHeight;
-
-                        drawEvent(
-                                wrapper.loggingEventWrapper.getColorRuleBackground(),
-                                (verticalLocation - eventHeight + 1),
-                                eventHeight,
-                                g,
-                                startX,
-                                width);
-                        //                System.out.println("painting error - rownum: " + wrapper.rowNum + ", location:
-                        // " + verticalLocation + ", height: " + eventHeight + ", component height: " + componentHeight
-                        // + ", row count: " + rowCount);
-                    }
+            // Errors, warnings and markers cover ordinary events.
+            for (var wrapper : primaryList) {
+                var row = wrapper.loggingEventWrapper;
+                var event = row.getLoggingEvent();
+                Color color = row.getColorRuleBackground();
+                if (!color.equals(ChainsawConstants.COLOR_DEFAULT_BACKGROUND)
+                        && (event.m_level.ordinal() >= Level.WARN.ordinal()
+                                || event.getProperty(ChainsawConstants.LOG4J_MARKER_COL_NAME) != null)) {
+                    int location = (int) (componentHeight * (wrapper.rowNum / (float) rowCount));
+                    eventHeight = Math.min(maxEventHeight, eventHeight + 3);
+                    marks.add(color, location - eventHeight + 1, eventHeight, width);
                 }
             }
 
-            for (Object aSecondaryList : secondaryList) {
-                ThumbnailLoggingEventWrapper wrapper = (ThumbnailLoggingEventWrapper) aSecondaryList;
-                float ratio = (wrapper.rowNum / (float) rowCount);
-                //                System.out.println("warning - ratio: " + ratio + ", component height: " +
-                // componentHeight);
-                int verticalLocation = (int) (componentHeight * ratio);
-
-                int startX = 1;
-                int width = getWidth() - (startX * 2);
-                width = (width / 2);
-
-                // use black for search indicator in the 'gutter'
-                drawEvent(Color.BLACK, verticalLocation, eventHeight, g, startX, width);
-                //                System.out.println("painting warning - rownum: " + wrapper.rowNum + ", location: " +
-                // verticalLocation + ", height: " + eventHeight + ", component height: " + componentHeight + ", row
-                // count: " + rowCount);
+            for (var wrapper : secondaryList) {
+                int location = (int) (componentHeight * (wrapper.rowNum / (float) rowCount));
+                marks.add(Color.BLACK, location, eventHeight, width / 2);
             }
+            marks.flush();
         }
     }
 
@@ -3612,21 +3558,6 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
         public Point getToolTipLocation(MouseEvent event) {
             // shift tooltip down so the the pointer doesn't cover up events below the current mouse location
             return new Point(event.getX(), event.getY() + 30);
-        }
-
-        protected void drawEvent(Color newColor, int verticalLocation, int eventHeight, Graphics g, int x, int width) {
-            //            System.out.println("painting: - color: " + newColor + ", verticalLocation: " +
-            // verticalLocation + ", eventHeight: " + eventHeight);
-            // center drawing at vertical location
-            int y = verticalLocation + (eventHeight / 2);
-            Color oldColor = g.getColor();
-            g.setColor(newColor);
-            g.fillRect(x, y, width, eventHeight);
-            if (eventHeight >= 3) {
-                g.setColor(newColor.darker());
-                g.drawRect(x, y, width, eventHeight);
-            }
-            g.setColor(oldColor);
         }
     }
 
