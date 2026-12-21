@@ -19,16 +19,59 @@ package org.apache.log4j.chainsaw.file;
 import static org.junit.Assert.*;
 
 import javax.swing.SwingUtilities;
-import org.apache.log4j.chainsaw.source.Log4jConfiguration;
+import org.apache.log4j.chainsaw.source.JavaLayoutConfiguration;
 import org.junit.Test;
 
 public class LayoutPreviewTest {
+    @Test
+    public void dockerBookmarksKeepApprovedLogbackPatternsAndUseDetectionForJson() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            var panel = new LayoutPreview();
+            assertThrows(IllegalStateException.class, panel::bookmarkLayout);
+            panel.dialect.setSelectedIndex(1);
+            panel.pattern.setText("%d{HH:mm:ss} %p %c - %m%n");
+            panel.samples.setText("11:22:33 INFO api - hello");
+            panel.preview();
+            assertEquals("LOGBACK", panel.bookmarkLayout().dialect());
+            assertEquals(panel.pattern.getText(), panel.bookmarkLayout().pattern());
+            panel.dialect.setSelectedIndex(2);
+            assertThrows(IllegalStateException.class, panel::bookmarkLayout);
+            panel.samples.setText("{\"timeMillis\":1,\"loggerName\":\"api\",\"level\":\"WARN\",\"message\":\"slow\"}");
+            panel.preview();
+            assertEquals("", panel.bookmarkLayout().dialect());
+            assertEquals("", panel.bookmarkLayout().pattern());
+        });
+    }
+
+    @Test
+    public void logbackImportUsesItsOwnDialectAndRequiresNewApproval() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            var panel = new LayoutPreview();
+            panel.select(new JavaLayoutConfiguration.Output(
+                    "APP",
+                    "Console",
+                    "PatternLayoutEncoder",
+                    "%d{HH:mm:ss} %p %c | %mdc{id} - %m%n",
+                    "",
+                    org.apache.log4j.chainsaw.source.JavaLayout.Dialect.LOGBACK,
+                    "dev"));
+            assertEquals("Logback", panel.dialect.getSelectedItem());
+            panel.samples.setText("11:22:33 INFO api | 42 - hello");
+            panel.preview();
+            assertTrue(panel.hasApproval());
+            panel.dialect.setSelectedIndex(0);
+            assertFalse(panel.hasApproval());
+            panel.preview();
+            assertFalse(panel.hasApproval());
+        });
+    }
+
     @Test
     public void selectingAnOutputRequiresMatchingSamplesAndDoesNotAffectOtherSources() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             var panel = new LayoutPreview();
             panel.dialect.setSelectedIndex(1);
-            panel.select(new Log4jConfiguration.Output(
+            panel.select(new JavaLayoutConfiguration.Output(
                     "out", "Console", "PatternLayout", "%d{HH:mm:ss} %level %logger - %msg%n", ""));
             assertEquals(0, panel.dialect.getSelectedIndex());
             assertFalse(panel.hasApproval());
@@ -36,7 +79,7 @@ public class LayoutPreviewTest {
             panel.preview();
             assertNotNull(panel.approvedLayout());
             assertTrue(panel.hasApproval());
-            panel.select(new Log4jConfiguration.Output("archive", "File", "JsonLayout", "", ""));
+            panel.select(new JavaLayoutConfiguration.Output("archive", "File", "JsonLayout", "", ""));
             assertFalse(panel.hasApproval());
             panel.preview();
             assertFalse(panel.hasApproval());
