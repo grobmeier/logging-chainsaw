@@ -53,7 +53,7 @@ public class Log4jConfigurationTest {
                 </Configuration>
                 """
                         .replace("OUTPUT", output.toString()));
-        var options = Log4jConfiguration.read(file);
+        var options = JavaLayoutConfiguration.read(file);
         assertEquals(2, options.size());
         var first = options.getFirst();
         assertEquals("screen", first.name());
@@ -89,7 +89,7 @@ public class Log4jConfigurationTest {
                 appender.d.type=File
                 appender.d.layout.type=JsonLayout
                 """);
-        var options = Log4jConfiguration.read(file);
+        var options = JavaLayoutConfiguration.read(file);
         assertEquals(4, options.size());
         for (var option : options.subList(0, 3)) {
             assertFalse(option.problem().isEmpty());
@@ -109,7 +109,7 @@ public class Log4jConfigurationTest {
                 <Configuration><Appenders>&x;</Appenders></Configuration>
                 """
                         .replace("URL", other.toUri().toString()));
-        assertThrows(IOException.class, () -> Log4jConfiguration.read(file));
+        assertThrows(IOException.class, () -> JavaLayoutConfiguration.read(file));
         Files.writeString(
                 file,
                 """
@@ -118,7 +118,7 @@ public class Log4jConfigurationTest {
                 </Configuration>
                 """
                         .replace("URL", other.toUri().toString()));
-        assertTrue(Log4jConfiguration.read(file).isEmpty());
+        assertTrue(JavaLayoutConfiguration.read(file).isEmpty());
     }
 
     @Test
@@ -134,14 +134,14 @@ public class Log4jConfigurationTest {
                 appender.file.layout.type=PatternLayout
                 appender.file.layout.pattern=${part}
                 """);
-        var outputs = Log4jConfiguration.read(file);
+        var outputs = JavaLayoutConfiguration.read(file);
         assertTrue(outputs.getFirst().pattern().isEmpty());
         assertFalse(outputs.getFirst().problem().isBlank());
         assertTrue(outputs.getLast().pattern().startsWith("%d"));
         Files.writeString(file, Files.readString(file).replace("property.part=", "property.part=" + "a".repeat(1025)));
-        assertFalse(Log4jConfiguration.read(file).getLast().problem().isBlank());
+        assertFalse(JavaLayoutConfiguration.read(file).getLast().problem().isBlank());
         Files.writeString(file, "x".repeat(1024 * 1024 + 1));
-        assertThrows(IOException.class, () -> Log4jConfiguration.read(file));
+        assertThrows(IOException.class, () -> JavaLayoutConfiguration.read(file));
     }
 
     @Test
@@ -154,7 +154,7 @@ public class Log4jConfigurationTest {
                   <Console name="out"><PatternLayout><Pattern>%d{HH:mm:ss} %p %c - %m%n</Pattern></PatternLayout></Console>
                 </Appenders></Configuration>
                 """);
-        var outputs = Log4jConfiguration.read(file);
+        var outputs = JavaLayoutConfiguration.read(file);
         assertTrue(outputs.getFirst().problem().contains("missing.format"));
         assertEquals("%d{HH:mm:ss} %p %c - %m%n", outputs.getLast().pattern());
     }
