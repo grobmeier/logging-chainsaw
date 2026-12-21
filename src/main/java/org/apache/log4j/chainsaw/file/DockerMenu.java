@@ -154,7 +154,7 @@ final class DockerMenu extends JMenu {
                 String pattern = "";
                 if (custom.isSelected()) {
                     var preview = new LayoutPreview();
-                    while (preview.approvedLayout() == null) {
+                    while (!preview.hasApproval()) {
                         if (JOptionPane.showConfirmDialog(
                                         ui,
                                         preview,
@@ -162,10 +162,11 @@ final class DockerMenu extends JMenu {
                                         JOptionPane.OK_CANCEL_OPTION,
                                         JOptionPane.PLAIN_MESSAGE)
                                 != JOptionPane.OK_OPTION) return;
-                        if (preview.approvedLayout() == null) error("Preview a matching header first.");
+                        if (!preview.hasApproval()) error("Preview a matching header first.");
                     }
-                    dialect = preview.dialect.getSelectedIndex() == 0 ? "LOG4J2" : "LOGBACK";
-                    pattern = preview.pattern.getText();
+                    var layout = preview.bookmarkLayout();
+                    dialect = layout.dialect();
+                    pattern = layout.pattern();
                 }
                 var bookmark = new DockerBookmark(
                         name.getText().trim(),

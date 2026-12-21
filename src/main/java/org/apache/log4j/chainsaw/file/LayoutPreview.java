@@ -22,7 +22,7 @@ import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import javax.swing.table.DefaultTableModel;
 import org.apache.log4j.chainsaw.source.JavaLayout;
-import org.apache.log4j.chainsaw.source.Log4jConfiguration;
+import org.apache.log4j.chainsaw.source.JavaLayoutConfiguration;
 
 final class LayoutPreview extends JPanel {
     final JComboBox<String> dialect = new JComboBox<>(new String[] {"Log4j 2", "Logback", "JSON Lines"});
@@ -32,7 +32,7 @@ final class LayoutPreview extends JPanel {
     private final JLabel status = new JLabel();
     private JavaLayout approved;
     private boolean approvedJson;
-    private final JButton load = new JButton("Import Log4j 2…");
+    private final JButton load = new JButton("Import configuration…");
 
     LayoutPreview() {
         super(new BorderLayout(6, 8));
@@ -100,16 +100,16 @@ final class LayoutPreview extends JPanel {
     private void chooseConfiguration() {
         var chooser = new JFileChooser();
         chooser.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter(
-                "Log4j 2 configuration (*.xml, *.properties)", "xml", "properties"));
+                "Log4j 2 or Logback (*.xml, *.properties)", "xml", "properties"));
         if (chooser.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) return;
         var file = chooser.getSelectedFile().toPath();
         resetPreview();
         load.setEnabled(false);
         status.setText("Reading layout definitions…");
-        new SwingWorker<java.util.List<Log4jConfiguration.Output>, Void>() {
+        new SwingWorker<java.util.List<JavaLayoutConfiguration.Output>, Void>() {
             @Override
-            protected java.util.List<Log4jConfiguration.Output> doInBackground() throws Exception {
-                return Log4jConfiguration.read(file);
+            protected java.util.List<JavaLayoutConfiguration.Output> doInBackground() throws Exception {
+                return JavaLayoutConfiguration.read(file);
             }
 
             @Override
@@ -117,15 +117,23 @@ final class LayoutPreview extends JPanel {
                 load.setEnabled(true);
                 if (!isShowing()) return;
                 try {
-                    var choices = get();
+                    var items = get();
+                    var choices = items.stream().filter(item -> !item.notice()).toList();
+                    String notices = items.stream()
+                            .filter(JavaLayoutConfiguration.Output::notice)
+                            .map(JavaLayoutConfiguration.Output::problem)
+                            .distinct()
+                            .collect(java.util.stream.Collectors.joining(". "));
                     if (choices.isEmpty()) {
-                        status.setText("No Console, File or RollingFile appenders found.");
+                        status.setText("No appenders found. " + notices);
                         return;
                     }
-                    var selected = (Log4jConfiguration.Output) JOptionPane.showInputDialog(
+                    var selected = (JavaLayoutConfiguration.Output) JOptionPane.showInputDialog(
                             LayoutPreview.this,
-                            "Choose an appender to preview.",
-                            "Log4j 2 layouts",
+                            notices.isEmpty()
+                                    ? "Choose an appender to preview."
+                                    : notices + ".\nChoose an appender to preview.",
+                            "Java logging layouts",
                             JOptionPane.PLAIN_MESSAGE,
                             null,
                             choices.toArray(),
@@ -141,9 +149,9 @@ final class LayoutPreview extends JPanel {
         }.execute();
     }
 
-    void select(Log4jConfiguration.Output output) {
+    void select(JavaLayoutConfiguration.Output output) {
         resetPreview();
-        dialect.setSelectedIndex(output.json() ? 2 : 0);
+        dialect.setSelectedIndex(output.json() ? 2 : output.dialect() == JavaLayout.Dialect.LOGBACK ? 1 : 0);
         pattern.setText(output.pattern());
         if (!output.problem().isEmpty()) status.setText(output.problem() + ". Enter a pattern manually.");
         else
@@ -155,6 +163,14 @@ final class LayoutPreview extends JPanel {
 
     boolean hasApproval() {
         return load.isEnabled() && (approved != null || approvedJson);
+    }
+
+    record BookmarkLayout(String dialect, String pattern) {}
+
+    BookmarkLayout bookmarkLayout() {
+        if (!hasApproval()) throw new IllegalStateException("Preview a matching sample first.");
+        if (approvedJson) return new BookmarkLayout("", "");
+        return new BookmarkLayout(dialect.getSelectedIndex() == 0 ? "LOG4J2" : "LOGBACK", pattern.getText());
     }
 
     JavaLayout approvedLayout() {
