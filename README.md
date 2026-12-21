@@ -136,7 +136,22 @@ For ECS, supply `@timestamp`, `log.level`, `log.logger` and `message`.
 Chainsaw reads dotted and nested fields, including the service name, thread,
 trace identifiers and error stack trace. If a record cannot be mapped, the
 message column shows the original line. The same applies if a mapped key appears twice.
-Custom layouts and top-level JSON arrays are outside these mappings.
+Select **Original** to see all fields of a parsed event. Chainsaw keeps the
+original UTF-8 bytes within the history limit. A Log4j `thrown` string or
+an exception object with `extendedStackTrace` and `cause` appears with the message.
+
+For other field names, select **File → Open with Java Layout… → JSON paths**.
+Enter a mapping and paste a sample. For example, use the following mapping
+for a nested timestamp and a message in `body.text`.
+
+```text
+time=meta.at level=severity logger=category message=body.text
+```
+
+Select **Preview**. Map all four fields. Use an ISO timestamp with an offset
+or integer epoch milliseconds. You can also map `thread`, `context` (a map of
+strings) and `exception`. Dots separate object keys. Use one object per line.
+Chainsaw does not expand arrays or load external templates.
 
 ## Identify the source of an event
 
