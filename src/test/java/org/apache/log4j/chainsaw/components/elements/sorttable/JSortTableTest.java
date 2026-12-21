@@ -21,6 +21,8 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import java.awt.Point;
+import java.awt.Rectangle;
+import javax.swing.JLabel;
 import javax.swing.JTable;
 import javax.swing.JViewport;
 import javax.swing.SwingUtilities;
@@ -30,6 +32,74 @@ import org.apache.log4j.chainsaw.helper.SwingHelper;
 import org.junit.Test;
 
 public class JSortTableTest {
+    private static class History extends DefaultTableModel implements SortTableModel {
+        public void sortColumn(int column, boolean ascending) {}
+
+        public void sort() {}
+
+        public boolean isSortable(int column) {
+            return false;
+        }
+
+        public boolean isSortEnabled() {
+            return false;
+        }
+    }
+
+    @Test
+    public void compactHeadersKeepTheirLabelsAndSortArrowVisible() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            var model = new History();
+            for (String name : new String[] {"ID", "TIMESTAMP", "MARKER", "LEVEL", "LOGGER", "MESSAGE"})
+                model.addColumn(name);
+            var table = new JSortTable(model);
+            table.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
+            int[] widths = {75, 100, 120, 75, 125, 650};
+            for (int i = 0; i < widths.length; i++)
+                table.getColumnModel().getColumn(i).setPreferredWidth(widths[i]);
+            var viewport = new JViewport();
+            viewport.setView(table);
+            table.setSize(1145, 400);
+            for (int width : new int[] {461, 581, 721, 1101}) {
+                viewport.setSize(width, 200);
+                table.doLayout();
+                assertHeaderFits(table, 5, "MESSAGE", width);
+                assertHeaderFits(table, 2, width < 721 ? "M" : "MARKER", width);
+            }
+        });
+    }
+
+    private static void assertHeaderFits(JSortTable table, int column, String expected, int width) {
+        table.setSortedColumnIndex(column);
+        var header = table.getTableHeader();
+        var cell = header.getHeaderRect(column);
+        var name = table.getColumnName(column);
+        var label = (JLabel)
+                header.getDefaultRenderer().getTableCellRendererComponent(table, name, false, false, -1, column);
+        assertEquals(expected, label.getText());
+        assertEquals(name, label.getAccessibleContext().getAccessibleName());
+        assertEquals(SortHeaderRenderer.ASCENDING, label.getIcon());
+        var insets = label.getInsets();
+        var area = new Rectangle(cell.x + insets.left, 0, cell.width - insets.left - insets.right, 30);
+        var text = new Rectangle();
+        var icon = new Rectangle();
+        String shown = SwingUtilities.layoutCompoundLabel(
+                label,
+                label.getFontMetrics(label.getFont()),
+                label.getText(),
+                label.getIcon(),
+                label.getVerticalAlignment(),
+                label.getHorizontalAlignment(),
+                label.getVerticalTextPosition(),
+                label.getHorizontalTextPosition(),
+                area,
+                icon,
+                text,
+                label.getIconTextGap());
+        assertEquals(expected, shown);
+        assertTrue(name + " outside " + width, text.union(icon).getMaxX() <= width);
+    }
+
     @Test
     public void fillsSpareWidthAndPreservesScrollingInSmallWindows() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
@@ -79,19 +149,6 @@ public class JSortTableTest {
     public void macAccessibilityTracksTheViewportAndSelectionAtCapacity() throws Exception {
         org.junit.Assume.assumeTrue(SwingHelper.isMacOSX());
         SwingUtilities.invokeAndWait(() -> {
-            class History extends DefaultTableModel implements SortTableModel {
-                public void sortColumn(int column, boolean ascending) {}
-
-                public void sort() {}
-
-                public boolean isSortable(int column) {
-                    return false;
-                }
-
-                public boolean isSortEnabled() {
-                    return false;
-                }
-            }
             var model = new History();
             model.addColumn("MESSAGE");
             model.setRowCount(50000);
