@@ -164,7 +164,7 @@ final class TextLogParser {
         output.add(event);
     }
 
-    private ChainsawLoggingEvent jsonEntry(byte[] line) {
+    ChainsawLoggingEvent jsonEntry(byte[] line) {
         try {
             Map<?, ?> fields = JsonLogReader.read(line);
             if (fields.containsKey("__REALTIME_TIMESTAMP")) {

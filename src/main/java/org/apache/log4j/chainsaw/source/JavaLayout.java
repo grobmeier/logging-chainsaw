@@ -151,6 +151,14 @@ public final class JavaLayout {
             throw new IllegalArgumentException("Include date, level, logger and message.");
     }
 
+    /** Use the same structured reader as automatic detection for a single JSON record. */
+    public static String previewJson(String line) {
+        if (!line.stripLeading().startsWith("{")) return null;
+        var event = new TextLogParser("preview").jsonEntry(line.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        if (event == null) return null;
+        return event.m_timestamp + "  " + event.m_level + "  " + event.m_logger + "  " + event.getMessageBody();
+    }
+
     /** Return the fields of a matched header, or null for a raw line. */
     public String preview(String line) {
         TextLogParser.Header header = match(line);
