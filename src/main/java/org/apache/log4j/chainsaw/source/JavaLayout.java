@@ -34,6 +34,7 @@ public final class JavaLayout {
     private final List<Field> fields = new ArrayList<>();
     private final String prefix;
     final JsonPaths paths;
+    private final Dialect dialect;
 
     private static final class Field {
         final String name;
@@ -68,6 +69,7 @@ public final class JavaLayout {
 
     private JavaLayout(Dialect dialect, String pattern) {
         if (pattern.length() > 1024) throw new IllegalArgumentException("Use at most 1024 characters.");
+        this.dialect = dialect;
         paths = dialect == Dialect.JSON ? JsonPaths.compile(pattern) : null;
         if (paths != null) {
             prefix = "";
@@ -238,7 +240,9 @@ public final class JavaLayout {
                         if (value.isBlank()) return null;
                         builder.setLogger(value);
                     } else if (field.name.equals("thread")) builder.setThreadName(value);
-                    else if (!value.isEmpty()) builder.addMDCEntry(field.option, value);
+                    else
+                        builder.setContextOrigin(dialect == Dialect.LOGBACK ? "Logback MDC" : "Thread Context map")
+                                .addMDCEntry(field.option, value);
                 }
                 if (!line.startsWith(field.delimiter, end)) return null;
                 offset = end + field.delimiter.length();

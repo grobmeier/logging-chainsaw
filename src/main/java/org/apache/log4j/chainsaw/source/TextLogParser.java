@@ -202,6 +202,7 @@ final class TextLogParser {
                 .setLevelFromString(severity.toUpperCase(Locale.ROOT))
                 .setLogger(logger)
                 .setThreadName(ecsField(fields, "process.thread.name"))
+                .setContextOrigin("ECS")
                 .setMessage(message)
                 .setOriginalJson(line);
         for (String key : List.of("trace.id", "span.id", "transaction.id")) {
@@ -215,7 +216,7 @@ final class TextLogParser {
         return event;
     }
 
-    private static ChainsawLoggingEvent log4jEntry(Map<?, ?> fields, byte[] line) {
+    private ChainsawLoggingEvent log4jEntry(Map<?, ?> fields, byte[] line) {
         if (!(fields.get("message") instanceof String)
                 || !(fields.get("loggerName") instanceof String)
                 || !(fields.get("level") instanceof String)) return null;
@@ -239,10 +240,14 @@ final class TextLogParser {
                 .setThreadName((String) fields.get("thread"))
                 .setMessage(message)
                 .setOriginalJson(line);
+        if (fields.get("ndc") instanceof String ndc) builder.setNDC(ndc);
+        if (fields.get("contextStack") instanceof List<?> stack)
+            builder.setContextStack(stack.stream().map(String.class::cast).toList());
         if (fields.get("contextMap") != null) {
+            builder.setContextOrigin(layout == null ? "Thread Context map" : "JSON mapping");
             Map<?, ?> context = (Map<?, ?>) fields.get("contextMap");
             for (var entry : context.entrySet()) {
-                builder.addMDCEntry((String) entry.getKey(), (String) entry.getValue());
+                if (entry.getValue() != null) builder.addMDCEntry((String) entry.getKey(), (String) entry.getValue());
             }
         }
         return builder.create();

@@ -35,6 +35,8 @@ final class JsonLogReader extends JsonCursor {
             "message",
             "thread",
             "contextMap",
+            "contextStack",
+            "ndc",
             "thrown",
             "__REALTIME_TIMESTAMP",
             "__CURSOR",
@@ -145,6 +147,17 @@ final class JsonLogReader extends JsonCursor {
             return null;
         }
         if (key.equals("contextMap")) return context();
+        if (key.equals("contextStack")) {
+            expect('[');
+            var stack = new java.util.ArrayList<String>();
+            if (!take(']')) {
+                do {
+                    stack.add(readString());
+                } while (take(','));
+                expect(']');
+            }
+            return stack;
+        }
         if (key.equals("MESSAGE") && take('[')) return journalBytes();
         return readInteger();
     }
