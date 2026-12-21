@@ -19,9 +19,12 @@ package org.apache.log4j.chainsaw.components.logpanel;
 import static org.junit.Assert.*;
 import static org.junit.Assume.assumeFalse;
 
+import java.awt.Color;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.GraphicsEnvironment;
+import java.awt.event.MouseEvent;
+import java.awt.image.BufferedImage;
 import java.time.Instant;
 import java.util.List;
 import javax.swing.*;
@@ -156,6 +159,103 @@ public class FollowRepaintTest {
             });
             System.setProperty("user.home", original);
         }
+    }
+
+    private static class CountingColor extends Color {
+        int outlines;
+
+        CountingColor(int rgb) {
+            super(rgb);
+        }
+
+        @Override
+        public Color darker() {
+            outlines++;
+            return super.darker();
+        }
+    }
+
+    @Test
+    public void denseOverviewKeepsNavigationButDrawsOnlyVisibleOutlines() throws Exception {
+        assumeFalse(GraphicsEnvironment.isHeadless());
+        var original = System.getProperty("user.home");
+        System.setProperty("user.home", home.getRoot().getAbsolutePath());
+        try {
+            var file = home.newFile("dense.log");
+            SwingUtilities.invokeAndWait(() -> {
+                ui = new LogUI(new SettingsManager());
+                ui.activateViewer();
+                ui.openLogFile(file, false);
+            });
+            drain();
+            SwingUtilities.invokeAndWait(() -> {
+                panel = ui.getCurrentLogPanel();
+                var events = new java.util.ArrayList<ChainsawLoggingEvent>();
+                for (int i = 0; i < 10000; i++) {
+                    events.add(new ChainsawLoggingEventBuilder()
+                            .setLogger("test")
+                            .setLevel(Level.ERROR)
+                            .setTimestamp(Instant.ofEpochMilli(1000))
+                            .setMessage("error " + i)
+                            .create());
+                }
+                panel.receiveChainsawEventBatch(events);
+            });
+            drain();
+            SwingUtilities.invokeAndWait(() -> {
+                var strip = overview(panel);
+                assertNotNull(strip);
+                assertEquals(10000, strip.primaryList.size());
+                var red = new CountingColor(0xff0000);
+                var blue = new CountingColor(0x0000ff);
+                for (var mark : strip.primaryList) {
+                    mark.loggingEventWrapper.updateColorRuleColors(mark.rowNum % 2 == 0 ? red : blue, Color.BLACK);
+                }
+                table = visible(panel, JTable.class);
+                var pane = SwingUtilities.getAncestorOfClass(JScrollPane.class, table);
+                int y = strip.getHeight() / 2;
+                var middle = strip.getEventWrapperAtPosition(y);
+                var image = new BufferedImage(strip.getWidth(), strip.getHeight(), BufferedImage.TYPE_INT_ARGB);
+                var g = image.createGraphics();
+                try {
+                    strip.paint(g);
+                } finally {
+                    g.dispose();
+                }
+                assertSame(middle, strip.getEventWrapperAtPosition(y));
+                assertEquals(10000, strip.primaryList.size());
+                assertTrue(red.outlines + blue.outlines > 0);
+                assertTrue(
+                        "outlines drawn: " + (red.outlines + blue.outlines),
+                        red.outlines + blue.outlines <= pane.getHeight() + 1);
+                strip.dispatchEvent(new MouseEvent(strip, MouseEvent.MOUSE_CLICKED, 0, 0, 1, y, 1, false));
+                assertEquals(middle.rowNum, table.getSelectedRow());
+                panel.clearEvents();
+                assertNull(strip.getEventWrapperAtPosition(y));
+            });
+        } finally {
+            SwingUtilities.invokeAndWait(() -> {
+                if (ui != null) {
+                    ui.getSources().forEach(session -> session.shutdown());
+                    ui.dispose();
+                }
+            });
+            System.setProperty("user.home", original);
+        }
+    }
+
+    private static LogPanel.AbstractEventMatchThumbnail overview(Container parent) {
+        for (Component child : parent.getComponents()) {
+            if (child instanceof LogPanel.AbstractEventMatchThumbnail strip
+                    && !strip.primaryList.isEmpty()
+                    && strip.primaryList.getFirst().loggingEventWrapper.getLoggingEvent().m_level == Level.ERROR)
+                return strip;
+            if (child instanceof Container container) {
+                var match = overview(container);
+                if (match != null) return match;
+            }
+        }
+        return null;
     }
 
     private static void drain() throws Exception {
