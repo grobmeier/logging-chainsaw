@@ -286,6 +286,70 @@ public class FindRefineTest {
         }
     }
 
+    @Test
+    public void inspectsContextAndFollowsExactMatchesInAnotherTab() throws Exception {
+        assumeFalse(GraphicsEnvironment.isHeadless());
+        String original = System.getProperty("user.home");
+        System.setProperty("user.home", home.getRoot().getAbsolutePath());
+        try {
+            var file = home.newFile("context.log");
+            var item = new ChainsawLoggingEventBuilder()
+                    .copyFromEvent(event("first"))
+                    .addMDCEntry("MESSAGE", "001-a/b")
+                    .setContextStack(List.of("inner"))
+                    .setNDC("outer")
+                    .create();
+            SwingUtilities.invokeAndWait(() -> {
+                ui = new LogUI(new SettingsManager());
+                ui.activateViewer();
+                ui.openLogFile(file, false);
+            });
+            SwingUtilities.invokeAndWait(() -> {
+                panel = ui.getCurrentLogPanel();
+                if (!panel.isDetailVisible()) panel.toggleDetailVisible();
+                if (panel.isScrollToBottom()) panel.toggleScrollToBottom();
+                panel.receiveChainsawEventBatch(List.of(item, event("unrelated")));
+                visible(panel, JTable.class).setRowSelectionInterval(0, 0);
+            });
+            await(() -> control(panel, JButton.class, "Context…") != null
+                    && control(panel, JButton.class, "Context…").isEnabled());
+            SwingUtilities.invokeAndWait(() -> {
+                var inspector = panel.contextInspector(item);
+                assertEquals(3, inspector.table.getRowCount());
+                assertEquals("MDC", inspector.table.getValueAt(0, 0));
+                assertEquals("MESSAGE", inspector.table.getValueAt(0, 1));
+                assertEquals("001-a/b", inspector.table.getValueAt(0, 2));
+                assertEquals("Thread Context stack", inspector.table.getValueAt(1, 0));
+                assertEquals("NDC", inspector.table.getValueAt(2, 0));
+                inspector.promote.doClick(0);
+                JTable events = visible(panel, JTable.class);
+                assertEquals(
+                        "001-a/b", events.getValueAt(0, events.getColumnModel().getColumnIndex("Context · MESSAGE")));
+                inspector.match.doClick(0);
+            });
+            await(() -> ui.getCurrentLogPanel() != null
+                    && ui.getCurrentLogPanel() != panel
+                    && ui.getCurrentLogPanel().getFilteredEvents().size() == 1);
+            SwingUtilities.invokeAndWait(() -> {
+                panel.receiveChainsawEventBatch(List.of(
+                        event("unrelated"),
+                        new ChainsawLoggingEventBuilder()
+                                .copyFromEvent(item)
+                                .setMessage("live")
+                                .create()));
+            });
+            await(() -> ui.getCurrentLogPanel().getFilteredEvents().size() == 2);
+        } finally {
+            SwingUtilities.invokeAndWait(() -> {
+                if (ui != null) {
+                    ui.getSources().forEach(session -> session.shutdown());
+                    ui.dispose();
+                }
+            });
+            System.setProperty("user.home", original);
+        }
+    }
+
     private static <T> T visible(Container parent, Class<T> type) {
         for (Component child : parent.getComponents()) {
             if (child.isShowing() && type.isInstance(child)) return type.cast(child);

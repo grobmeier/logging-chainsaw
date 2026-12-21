@@ -29,6 +29,32 @@ import org.junit.Test;
 
 public class RetentionTest {
     @Test
+    public void promotesContextWithoutOverwritingColumnsOrLosingEmptyValues() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            var model = new ChainsawCyclicBufferTableModel(8, new RuleColorizer(), "test");
+            var field = org.apache.log4j.chainsaw.logevents.ContextField.map("MESSAGE");
+            var first = row("actual", Level.INFO);
+            model.isAddRow(first);
+            int index = model.addContextColumn(field);
+            assertEquals(index, model.addContextColumn(field));
+            assertEquals("actual", model.getValueAt(0, ChainsawColumns.INDEX_MESSAGE_COL_NAME - 1));
+            assertEquals("(absent)", model.getValueAt(0, index));
+            for (String id : java.util.List.of("002", "", "001")) {
+                var event = new org.apache.log4j.chainsaw.logevents.ChainsawLoggingEventBuilder()
+                        .copyFromEvent(first.getLoggingEvent())
+                        .addMDCEntry("MESSAGE", id)
+                        .create();
+                model.isAddRow(new LoggingEventWrapper(event));
+                assertEquals(id.isEmpty() ? "(empty)" : id, model.getValueAt(model.getRowCount() - 1, index));
+                assertEquals(id.isEmpty(), field.exact("").evaluate(event, null));
+            }
+            assertFalse(field.exact("").evaluate(first.getLoggingEvent(), null));
+            model.sortColumn(index, true);
+            assertEquals("001", model.getValueAt(2, index));
+        });
+    }
+
+    @Test
     public void unmatchedArrivalsEvictOldMatchesFromBothViews() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             for (boolean search : new boolean[] {false, true}) {

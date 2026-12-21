@@ -32,6 +32,29 @@ import org.junit.Test;
 
 public class ExpressionTabsTest {
     @Test
+    public void exactContextAcrossSourcesTreatsPunctuationLiterally() throws Exception {
+        var tabs = new ExpressionTabs();
+        var rows = new ArrayList<ChainsawLoggingEvent>();
+        var key = org.apache.log4j.chainsaw.logevents.ContextField.map("trace.id");
+        String id = "001-a/b' && LEVEL > INFO";
+        var builder = new ChainsawLoggingEventBuilder();
+        var first = builder.addMDCEntry("trace.id", id).create();
+        first.setProperty("SOURCE", "file");
+        builder.clear();
+        var second = builder.addMDCEntry("trace.id", id).create();
+        second.setProperty("SOURCE", "ssh");
+        var other = new ChainsawLoggingEventBuilder()
+                .addMDCEntry("trace.id", id.toUpperCase(java.util.Locale.ROOT))
+                .create();
+        SwingUtilities.invokeAndWait(() -> {
+            tabs.add(key.exact(id), rows::addAll, List.of(first, other));
+            tabs.receiveChainsawEventBatch(List.of(other, event("INFO"), second));
+        });
+        SwingUtilities.invokeAndWait(() -> {});
+        assertEquals(List.of(first, second), rows);
+    }
+
+    @Test
     public void liveBatchesReachEachMatchingTabOnceInSourceOrder() {
         ExpressionTabs tabs = new ExpressionTabs();
         List<ChainsawLoggingEvent> warnings = new ArrayList<>();
