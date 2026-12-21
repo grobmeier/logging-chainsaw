@@ -39,13 +39,11 @@ import org.apache.log4j.chainsaw.components.welcome.WelcomePanel;
 import org.apache.log4j.chainsaw.dnd.FileDnDTarget;
 import org.apache.log4j.chainsaw.help.HelpManager;
 import org.apache.log4j.chainsaw.icons.ChainsawIcons;
-import org.apache.log4j.chainsaw.logevents.ChainsawLoggingEvent;
 import org.apache.log4j.chainsaw.osx.OSXIntegration;
 import org.apache.log4j.chainsaw.prefs.SettingsManager;
 import org.apache.log4j.chainsaw.source.JavaLayout;
 import org.apache.log4j.chainsaw.source.TextLogSource;
 import org.apache.log4j.rule.ExpressionRule;
-import org.apache.log4j.rule.Rule;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -438,18 +436,7 @@ public class LogUI extends JFrame {
     public void createCustomExpressionLogPanel(String ident) {
         // collect events matching the rule from all of the tabs
         try {
-            List<ChainsawLoggingEvent> list = new ArrayList<>();
-            Rule rule = ExpressionRule.getRule(ident);
-
-            for (LogPanel identifierPanel : identifierPanels) {
-                for (LoggingEventWrapper e : identifierPanel.snapshotEvents()) {
-                    list.add(e.getLoggingEvent());
-                }
-            }
-
-            LogPanel tab = logUIPanelBuilder.buildLogPanel(true, ident, null);
-            logUIPanelBuilder.expressionTabs.add(rule, tab, list);
-            EventQueue.invokeLater(() -> tabbedPane.setSelectedComponent(tab));
+            logUIPanelBuilder.matchingTab(ident, ExpressionRule.getRule(ident));
         } catch (IllegalArgumentException iae) {
             statusBar.setMessage("Unable to add tab using expression: " + ident + ", reason: " + iae.getMessage());
         }

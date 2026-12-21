@@ -50,6 +50,7 @@ import org.apache.log4j.chainsaw.layout.DefaultLayoutFactory;
 import org.apache.log4j.chainsaw.layout.EventDetailLayout;
 import org.apache.log4j.chainsaw.layout.LayoutEditorPane;
 import org.apache.log4j.chainsaw.logevents.ChainsawLoggingEvent;
+import org.apache.log4j.chainsaw.logevents.ContextField;
 import org.apache.log4j.chainsaw.logevents.Level;
 import org.apache.log4j.chainsaw.prefs.Profileable;
 import org.apache.log4j.chainsaw.prefs.SettingsManager;
@@ -2860,6 +2861,29 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
 
     public TextLogSource getLogSource() {
         return source;
+    }
+
+    private java.util.function.BiConsumer<ContextField, String> contextFilter;
+
+    public void setContextFilter(java.util.function.BiConsumer<ContextField, String> filter) {
+        contextFilter = filter;
+        detailView.enableContext(detailToolbar, event -> contextInspector(event).open(this));
+    }
+
+    ContextInspector contextInspector(ChainsawLoggingEvent event) {
+        return new ContextInspector(event, this::showContextColumn, contextFilter);
+    }
+
+    public void showContextColumn(ContextField field) {
+        for (var target : new JTable[] {table, searchTable}) {
+            int index = ((ChainsawCyclicBufferTableModel) target.getModel()).addContextColumn(field);
+            if (target.convertColumnIndexToView(index) >= 0) continue;
+            var column = new TableColumn(index, 165);
+            column.setHeaderValue(field.column());
+            target.addColumn(column);
+            int message = target.convertColumnIndexToView(ChainsawColumns.INDEX_MESSAGE_COL_NAME - 1);
+            if (message >= 0) target.moveColumn(target.getColumnCount() - 1, message);
+        }
     }
 
     public void setBatchListener(ChainsawEventBatchListener listener) {

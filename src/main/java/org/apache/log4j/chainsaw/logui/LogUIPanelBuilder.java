@@ -72,6 +72,19 @@ public class LogUIPanelBuilder {
         allColorizers.put(ChainsawConstants.DEFAULT_COLOR_RULE_NAME, colorizer);
     }
 
+    private int contextNumber;
+
+    LogPanel matchingTab(String title, org.apache.log4j.rule.Rule rule) {
+        var history = new java.util.ArrayList<org.apache.log4j.chainsaw.logevents.ChainsawLoggingEvent>();
+        for (LogPanel source : identifierPanels) {
+            for (var row : source.snapshotEvents()) history.add(row.getLoggingEvent());
+        }
+        LogPanel tab = buildLogPanel(true, title, null);
+        expressionTabs.add(rule, tab, history);
+        EventQueue.invokeLater(() -> tabbedPane.setSelectedComponent(tab));
+        return tab;
+    }
+
     LogPanel buildLogPanel(boolean customExpression, final String ident, final TextLogSource input)
             throws IllegalArgumentException {
         final LogPanel thisPanel = new LogPanel(
@@ -82,6 +95,13 @@ public class LogUIPanelBuilder {
                 allColorizers,
                 globalRuleColorizer);
 
+        thisPanel.setContextFilter((field, value) -> {
+            String name;
+            do {
+                name = "Context " + ++contextNumber;
+            } while (panelMap.containsKey(name));
+            matchingTab(name, field.exact(value)).showContextColumn(field);
+        });
         if (!customExpression) {
             identifierPanels.add(thisPanel);
             thisPanel.setBatchListener(expressionTabs);

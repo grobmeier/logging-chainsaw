@@ -31,6 +31,7 @@ final class DetailView {
     private final JToggleButton summary = new JToggleButton("Summary");
     private final JToggleButton stack = new JToggleButton("Stack trace");
     private final JToggleButton original = new JToggleButton("Original");
+    private final JButton context = new JButton("Context…");
     private final JButton copy = new JButton("Copy trace");
     private ChainsawLoggingEvent event;
     private JavaStackTrace parts;
@@ -52,6 +53,11 @@ final class DetailView {
         showEvent(null);
     }
 
+    void enableContext(JToolBar toolbar, Consumer<ChainsawLoggingEvent> inspect) {
+        toolbar.add(context, toolbar.getComponentIndex(copy));
+        context.addActionListener(e -> inspect.accept(event));
+    }
+
     JToolBar traceControls() {
         return navigation.controls;
     }
@@ -67,6 +73,10 @@ final class DetailView {
         event = selected;
         parts = event == null ? null : JavaStackTrace.parse(event);
         original.setEnabled(event != null);
+        context.setEnabled(event != null
+                && (event.m_ndc != null
+                        || !event.contextStack.isEmpty()
+                        || (event.m_mdc != null && !event.m_mdc.isEmpty())));
         stack.setEnabled(parts != null && !parts.trace.isEmpty());
         copy.setEnabled(stack.isEnabled());
         render();
