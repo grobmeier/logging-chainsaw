@@ -111,8 +111,12 @@ public class LogUI extends JFrame {
 
         setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
 
-        if (ChainsawIcons.WINDOW_ICON != null) {
-            setIconImage(new ImageIcon(ChainsawIcons.WINDOW_ICON).getImage());
+        setIconImages(ChainsawIcons.APPLICATION_ICONS);
+        if (Taskbar.isTaskbarSupported()) {
+            Taskbar taskbar = Taskbar.getTaskbar();
+            if (taskbar.isSupported(Taskbar.Feature.ICON_IMAGE)) {
+                taskbar.setIconImage(ChainsawIcons.APPLICATION_ICONS.getFirst());
+            }
         }
 
         shutdownManager = new ShutdownManager(this, configuration, sources, shutdownListenerList);
