@@ -389,7 +389,7 @@ public class TableColorizingRenderer extends DefaultTableCellRenderer {
                         setHeight = true;
                     }
                 }
-                if (setHeight) {
+                if (setHeight && table.getRowHeight(row) != newRowHeight) {
                     table.setRowHeight(row, newRowHeight);
                 }
 
