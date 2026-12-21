@@ -426,6 +426,10 @@ public class TableColorizingRenderer extends DefaultTableCellRenderer {
 
                 // remaining entries are properties
             default:
+                if (container instanceof ChainsawCyclicBufferTableModel model && model.isContextColumn(colIndex - 1)) {
+                    component = label;
+                    break;
+                }
                 Set propertySet = loggingEventWrapper.getPropertyKeySet();
                 String headerName = tableColumn.getHeaderValue().toString().toLowerCase();
                 String thisProp = null;

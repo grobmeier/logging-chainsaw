@@ -36,6 +36,7 @@ import org.apache.log4j.chainsaw.components.loggernamepanel.LoggerNameModel;
 import org.apache.log4j.chainsaw.components.loggernamepanel.LoggerNameModelSupport;
 import org.apache.log4j.chainsaw.helper.SwingHelper;
 import org.apache.log4j.chainsaw.logevents.ChainsawLoggingEvent;
+import org.apache.log4j.chainsaw.logevents.ContextField;
 import org.apache.log4j.helpers.Constants;
 import org.apache.log4j.rule.Rule;
 import org.apache.logging.log4j.LogManager;
@@ -73,6 +74,22 @@ public class ChainsawCyclicBufferTableModel extends AbstractTableModel
     private boolean currentSortAscending;
     private int currentSortColumn;
     private final EventListenerList eventListenerList = new EventListenerList();
+    private final java.util.Map<Integer, ContextField> contextColumns = new java.util.HashMap<>();
+
+    public int addContextColumn(ContextField field) {
+        int index = columnNames.indexOf(field.column());
+        if (index < 0) {
+            index = columnNames.size();
+            columnNames.add(field.column());
+        }
+        contextColumns.put(index, field);
+        return index;
+    }
+
+    boolean isContextColumn(int index) {
+        return contextColumns.containsKey(index);
+    }
+
     private final List<String> columnNames = new ArrayList<>(ChainsawColumns.getColumnsNames());
     private boolean sortEnabled = false;
     private boolean visibleEviction;
@@ -337,8 +354,16 @@ public class ChainsawCyclicBufferTableModel extends AbstractTableModel
     }
 
     private void sortVisibleRows() {
-        filteredList.sort(
-                new ColumnComparator(getColumnName(currentSortColumn), currentSortColumn, currentSortAscending));
+        ContextField field = contextColumns.get(currentSortColumn);
+        if (field == null) {
+            filteredList.sort(
+                    new ColumnComparator(getColumnName(currentSortColumn), currentSortColumn, currentSortAscending));
+        } else {
+            java.util.Comparator<LoggingEventWrapper> order = java.util.Comparator.comparing(
+                    row -> field.value(row.getLoggingEvent()),
+                    java.util.Comparator.nullsFirst(java.util.Comparator.naturalOrder()));
+            filteredList.sort(currentSortAscending ? order : order.reversed());
+        }
         LoggingEventWrapper previous = null;
         for (LoggingEventWrapper row : filteredList) {
             row.setDisplayed(true);
@@ -595,6 +620,8 @@ public class ChainsawCyclicBufferTableModel extends AbstractTableModel
                 */
 
             default:
+                ContextField field = contextColumns.get(columnIndex);
+                if (field != null) return field.display(event);
                 String column = columnNames.get(columnIndex);
                 if ("SERVICE".equals(column) || "SOURCE".equals(column)) {
                     return Objects.requireNonNullElse(event.getProperty(column), "");
