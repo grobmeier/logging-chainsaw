@@ -93,12 +93,18 @@ final class EventFile {
                 if (source != null) {
                     xml.writeAttribute("chainsawSource", source);
                 }
+                if (event.m_mdc != null) xml.writeAttribute("chainsawContextOrigin", event.contextOrigin);
                 xml.writeAttribute("logger", event.m_logger == null ? "" : event.m_logger);
                 xml.writeAttribute("thread", event.m_threadName == null ? "" : event.m_threadName);
                 xml.writeAttribute("level", event.m_level.name());
                 xml.writeStartElement("log4j:message");
                 writeText(xml, event.m_message == null ? "" : event.m_message);
                 xml.writeEndElement();
+                for (String item : event.contextStack) {
+                    xml.writeStartElement("log4j:contextStackItem");
+                    writeText(xml, item);
+                    xml.writeEndElement();
+                }
                 if (event.m_ndc != null) {
                     xml.writeStartElement("log4j:NDC");
                     writeText(xml, event.m_ndc);

@@ -328,6 +328,7 @@ public class XMLDecoder implements Decoder {
                 throw new IllegalArgumentException("Empty Log4j event.");
             }
 
+            java.util.List<String> contextStack = new java.util.ArrayList<>();
             for (int y = 0; y < listLength; y++) {
                 String tagName = list.item(y).getNodeName();
 
@@ -335,6 +336,9 @@ public class XMLDecoder implements Decoder {
                     message = getCData(list.item(y));
                 }
 
+                if (tagName.equalsIgnoreCase("log4j:contextStackItem")) {
+                    contextStack.add(getCData(list.item(y)));
+                }
                 if (tagName.equalsIgnoreCase("log4j:NDC")) {
                     ndc = getCData(list.item(y));
                 }
@@ -436,10 +440,13 @@ public class XMLDecoder implements Decoder {
                     .setLevelFromString(level)
                     .setMessage(message)
                     .setThreadName(threadName)
+                    .setContextStack(contextStack)
                     .setMDC(properties)
                     .setNDC(ndc)
                     .setLocationInfo(info);
 
+            Node origin = eventNode.getAttributes().getNamedItem("chainsawContextOrigin");
+            if (origin != null) builder.setContextOrigin(origin.getNodeValue());
             ChainsawLoggingEvent event = builder.create();
             Node source = eventNode.getAttributes().getNamedItem("chainsawSource");
             if (source != null) {
