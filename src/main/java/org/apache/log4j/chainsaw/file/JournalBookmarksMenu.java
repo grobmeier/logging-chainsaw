@@ -37,6 +37,10 @@ public final class JournalBookmarksMenu extends JMenu {
         refresh();
     }
 
+    public void openDockerLogs() {
+        docker.create();
+    }
+
     private void refresh() {
         removeAll();
         var browse = add("Open bookmarks…");

@@ -75,8 +75,30 @@ final class DockerMenu extends JMenu {
     }
 
     void create() {
-        String context = JOptionPane.showInputDialog(ui, "Docker context name", "default");
-        if (context != null) discover(context.trim(), null);
+        var dialog = new JDialog(ui, "Open Docker logs", true);
+        dialog.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
+        var picker = new DockerPicker(CLI);
+        picker.open.addActionListener(e -> {
+            var selected = picker.selected();
+            var source = picker.temporary();
+            dialog.dispose();
+            open(source, selected);
+        });
+        picker.save.addActionListener(e -> {
+            var selected = picker.selected();
+            String context = picker.context().name();
+            dialog.dispose();
+            configure(context, selected);
+        });
+        dialog.setContentPane(picker);
+        dialog.getRootPane().setDefaultButton(picker.open);
+        dialog.getRootPane()
+                .registerKeyboardAction(
+                        e -> dialog.dispose(), KeyStroke.getKeyStroke("ESCAPE"), JComponent.WHEN_IN_FOCUSED_WINDOW);
+        dialog.pack();
+        dialog.setLocationRelativeTo(ui);
+        picker.load();
+        dialog.setVisible(true);
     }
 
     void discover(String context, DockerBookmark saved) {
@@ -86,7 +108,7 @@ final class DockerMenu extends JMenu {
         new SwingWorker<List<DockerBookmark.Container>, Void>() {
             @Override
             protected List<DockerBookmark.Container> doInBackground() throws Exception {
-                return saved == null ? DockerBookmark.running(CLI, context) : saved.matches(CLI);
+                return saved.matches(CLI);
             }
 
             @Override
@@ -101,7 +123,7 @@ final class DockerMenu extends JMenu {
                         return;
                     }
                     var selected = choices.get(0);
-                    if (saved == null || choices.size() > 1) {
+                    if (choices.size() > 1) {
                         selected = (DockerBookmark.Container) JOptionPane.showInputDialog(
                                 ui,
                                 "Running containers in " + context,
@@ -112,8 +134,7 @@ final class DockerMenu extends JMenu {
                                 selected);
                         if (selected == null) return;
                     }
-                    if (saved == null) configure(context, selected);
-                    else open(saved, selected);
+                    open(saved, selected);
                 } catch (ExecutionException ex) {
                     error(ex.getCause().getMessage());
                 } catch (InterruptedException ex) {
@@ -124,7 +145,7 @@ final class DockerMenu extends JMenu {
     }
 
     private void configure(String context, DockerBookmark.Container selected) {
-        var name = new JTextField(selected.name.replaceAll("[^a-zA-Z0-9_-]", "-"), 28);
+        var name = new JTextField(DockerPicker.label(selected), 28);
         var tail = new JSpinner(new SpinnerNumberModel(250, 1, 10000, 100));
         var follow = new JCheckBox("Follow new events", true);
         var compose =

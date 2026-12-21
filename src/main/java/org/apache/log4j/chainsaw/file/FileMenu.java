@@ -42,7 +42,7 @@ public class FileMenu extends JMenu {
     private final Action reconnectAction;
     private final Action saveAction;
 
-    public FileMenu(final LogUI logUI) {
+    public FileMenu(final LogUI logUI, Runnable openDockerLogs) {
         super("File");
         setMnemonic(KeyEvent.VK_F);
 
@@ -102,6 +102,7 @@ public class FileMenu extends JMenu {
                 openSshDialog(logUI, null);
             }
         });
+        add("Open Docker logs…").addActionListener(e -> openDockerLogs.run());
         add(new AbstractAction("Open with Java Layout…") {
             public void actionPerformed(ActionEvent e) {
                 openWithLayout(logUI);

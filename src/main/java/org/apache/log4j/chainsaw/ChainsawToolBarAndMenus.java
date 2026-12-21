@@ -65,6 +65,7 @@ public class ChainsawToolBarAndMenus implements ChangeListener {
     private final JCheckBoxMenuItem toggleDetailMenuItem = new JCheckBoxMenuItem();
     private final JCheckBoxMenuItem toggleCyclicMenuItem = new JCheckBoxMenuItem();
     private final FileMenu fileMenu;
+    private final JournalBookmarksMenu bookmarks;
     private final JCheckBoxMenuItem toggleStatusBarCheck = new JCheckBoxMenuItem();
     private final JMenu viewMenu = new JMenu("View");
     private final JMenuBar menuBar;
@@ -87,7 +88,8 @@ public class ChainsawToolBarAndMenus implements ChangeListener {
         this.applicationPreferenceModel = applicationPreferenceModel;
         toolbar = new JToolBar(SwingConstants.HORIZONTAL);
         menuBar = new JMenuBar();
-        fileMenu = new FileMenu(logui);
+        bookmarks = new JournalBookmarksMenu(logui);
+        fileMenu = new FileMenu(logui, bookmarks::openDockerLogs);
         toggleWelcomeVisibleAction = toggleWelcomeVisibleAction();
         changeModelAction = createChangeModelAction();
         findNextMarkerAction = createFindNextMarkerAction();
@@ -465,7 +467,7 @@ public class ChainsawToolBarAndMenus implements ChangeListener {
         helpMenu.add(about);
 
         menuBar.add(fileMenu);
-        menuBar.add(new JournalBookmarksMenu(logui));
+        menuBar.add(bookmarks);
         menuBar.add(viewMenu);
         menuBar.add(activeTabMenu);
         menuBar.add(helpMenu);
