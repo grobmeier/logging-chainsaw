@@ -50,6 +50,28 @@ public class EventFileTest {
     }
 
     @Test
+    public void preservesContextStackEmptyValuesAndOriginWithoutLeakingToNextEvent() throws Exception {
+        var first = new ChainsawLoggingEventBuilder()
+                .copyFromEvent(event("hello"))
+                .setContextStack(List.of("a<&>", "", "001"))
+                .setContextOrigin("Thread Context map")
+                .setNDC("")
+                .addMDCEntry("empty", "")
+                .create();
+        for (String name : List.of("context.xml", "context.zip")) {
+            Path file = folder.newFile(name).toPath();
+            EventFile.save(file, List.of(first, event("next")));
+            var rows = new XMLDecoder().decode(file.toUri().toURL());
+            assertEquals(first.contextStack, rows.getFirst().contextStack);
+            assertEquals(first.contextOrigin, rows.getFirst().contextOrigin);
+            assertEquals("", rows.getFirst().m_ndc);
+            assertEquals("", rows.getFirst().m_mdc.get("empty"));
+            assertTrue(rows.getLast().contextStack.isEmpty());
+            assertEquals("MDC", rows.getLast().contextOrigin);
+        }
+    }
+
+    @Test
     public void preservesFieldsAndOrderInXmlAndZip() throws Exception {
         ChainsawLoggingEvent first = event("Über 😀 <tag> & ]]>\n\tat app.run()\nCaused by: timeout");
         first.setProperty("SOURCE", "app.log #123");
