@@ -51,6 +51,45 @@ public class FindRefineTest {
     private LogPanel panel;
 
     @Test
+    public void searchControlsFitANarrowWindow() throws Exception {
+        assumeFalse(GraphicsEnvironment.isHeadless());
+        String original = System.getProperty("user.home");
+        System.setProperty("user.home", home.getRoot().getAbsolutePath());
+        try {
+            var file = home.newFile("narrow.log");
+            SwingUtilities.invokeAndWait(() -> {
+                ui = new LogUI(new SettingsManager());
+                ui.activateViewer();
+                ui.openLogFile(file, false);
+            });
+            SwingUtilities.invokeAndWait(() -> {
+                panel = ui.getCurrentLogPanel();
+                ui.setSize(640, 420);
+                ui.validate();
+            });
+            SwingUtilities.invokeAndWait(() -> {
+                ui.validate();
+                for (String name : List.of("Refine", "Find")) {
+                    var editor = (JTextField) control(panel, JLabel.class, name).getLabelFor();
+                    assertTrue(editor.getWidth() > 0);
+                    assertEquals(name, editor.getWidth(), editor.getVisibleRect().width);
+                }
+                var history = control(panel, JMenu.class, "History");
+                assertTrue(history.getWidth() > 0);
+                assertEquals(history.getWidth(), history.getVisibleRect().width);
+            });
+        } finally {
+            SwingUtilities.invokeAndWait(() -> {
+                if (ui != null) {
+                    ui.getSources().forEach(session -> session.shutdown());
+                    ui.dispose();
+                }
+            });
+            System.setProperty("user.home", original);
+        }
+    }
+
+    @Test
     public void clearingAnExpressionKeepsHistoryAndTheOtherField() throws Exception {
         assumeFalse(GraphicsEnvironment.isHeadless());
         String original = System.getProperty("user.home");
