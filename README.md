@@ -55,12 +55,17 @@ show it under **Favourites** and in the **Bookmarks** menu. Use **… → Move t
 folder…** to select a folder or type a new name. Removing a bookmark leaves
 the log file intact.
 
-## Bookmark Docker logs
+## Open Docker logs
 
-Make sure Chainsaw can find the Docker CLI on its PATH. Select **Bookmarks →
-Docker → Add container…**. Enter the Docker context name and choose a running
-container. Set the initial tail (1 to 10,000 lines), Follow and an optional
-Java layout. The default is 250 lines with Follow enabled.
+Make sure Chainsaw can find the Docker CLI on its PATH. Select **File →
+Open Docker logs…**. Chainsaw lists containers in the current local context.
+For remote contexts, select **Connect** first. Search by container, project,
+service or image. Select **Open logs** to follow the last 250 lines without
+saving a bookmark.
+
+Select **Bookmark and open…** to save the source. Set the initial tail
+(1 to 10,000 lines), Follow and an optional Java layout. You can also reach
+the picker from **Bookmarks → Docker → Add container…**.
 
 Reopening the bookmark looks up the container by name in the saved context.
 For Compose, you can track the project and service instead. Select a replica
