@@ -19,9 +19,40 @@ package org.apache.log4j.chainsaw.file;
 import static org.junit.Assert.*;
 
 import javax.swing.SwingUtilities;
+import org.apache.log4j.chainsaw.source.Log4jConfiguration;
 import org.junit.Test;
 
 public class LayoutPreviewTest {
+    @Test
+    public void selectingAnOutputRequiresMatchingSamplesAndDoesNotAffectOtherSources() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            var panel = new LayoutPreview();
+            panel.dialect.setSelectedIndex(1);
+            panel.select(new Log4jConfiguration.Output(
+                    "out", "Console", "PatternLayout", "%d{HH:mm:ss} %level %logger - %msg%n", ""));
+            assertEquals(0, panel.dialect.getSelectedIndex());
+            assertFalse(panel.hasApproval());
+            panel.samples.setText("11:22:33 INFO api - hello");
+            panel.preview();
+            assertNotNull(panel.approvedLayout());
+            assertTrue(panel.hasApproval());
+            panel.select(new Log4jConfiguration.Output("archive", "File", "JsonLayout", "", ""));
+            assertFalse(panel.hasApproval());
+            panel.preview();
+            assertFalse(panel.hasApproval());
+            panel.samples.setText("{\"timeMillis\":1,\"loggerName\":\"api\",\"level\":\"WARN\",\"message\":\"slow\"}");
+            panel.preview();
+            assertTrue(panel.hasApproval());
+            assertNull(panel.approvedLayout());
+            assertTrue(panel.results.getValueAt(0, 1).toString().contains("slow"));
+            assertFalse(new LayoutPreview().hasApproval());
+            panel.samples.setText("{}");
+            assertFalse(panel.hasApproval());
+            panel.preview();
+            assertFalse(panel.hasApproval());
+        });
+    }
+
     @Test
     public void changingAnyInputRequiresAnotherPreview() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
