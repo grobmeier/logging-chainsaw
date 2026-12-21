@@ -31,23 +31,39 @@ import org.xml.sax.SAXException;
 import org.xml.sax.helpers.DefaultHandler;
 
 /** Reads layout metadata only. Never pass the selected file to a logging framework. */
-public final class Log4jConfiguration {
+public final class JavaLayoutConfiguration {
     private static final int LIMIT = 1024 * 1024;
     private static final Set<String> TYPES = Set.of("Console", "File", "RollingFile");
     private static final Set<String> LAYOUTS = Set.of("PatternLayout", "JsonLayout", "JsonTemplateLayout");
     private final Map<String, String> properties = new HashMap<>();
     private final List<Output> outputs = new ArrayList<>();
 
-    private Log4jConfiguration() {}
+    private JavaLayoutConfiguration() {}
 
-    public record Output(String name, String type, String layout, String pattern, String problem) {
+    public record Output(
+            String name,
+            String type,
+            String layout,
+            String pattern,
+            String problem,
+            JavaLayout.Dialect dialect,
+            String profile) {
+        public Output(String name, String type, String layout, String pattern, String problem) {
+            this(name, type, layout, pattern, problem, JavaLayout.Dialect.LOG4J2, "");
+        }
+
+        public boolean notice() {
+            return layout.equals("Configuration");
+        }
+
         public boolean json() {
             return layout.equals("JsonLayout") || layout.equals("JsonTemplateLayout");
         }
 
         @Override
         public String toString() {
-            return name + " · " + type + " · " + layout + (problem.isEmpty() ? "" : " · " + problem);
+            return name + (profile.isEmpty() ? "" : " [" + profile + "]") + " · " + type + " · " + layout
+                    + (problem.isEmpty() ? "" : " · " + problem);
         }
     }
 
@@ -58,7 +74,7 @@ public final class Log4jConfiguration {
             bytes = input.readNBytes(LIMIT + 1);
         }
         if (bytes.length > LIMIT) throw new IOException("Select a configuration file up to 1 MiB.");
-        var reader = new Log4jConfiguration();
+        var reader = new JavaLayoutConfiguration();
         String name = file.getFileName().toString().toLowerCase(Locale.ROOT);
         if (name.endsWith(".xml")) reader.xml(bytes);
         else if (name.endsWith(".properties")) reader.properties(bytes);
@@ -66,7 +82,7 @@ public final class Log4jConfiguration {
         return List.copyOf(reader.outputs);
     }
 
-    private static List<Element> children(Element parent) {
+    static List<Element> children(Element parent) {
         List<Element> result = new ArrayList<>();
         for (var node = parent.getFirstChild(); node != null; node = node.getNextSibling()) {
             if (node instanceof Element element) result.add(element);
@@ -91,7 +107,11 @@ public final class Log4jConfiguration {
         } catch (ParserConfigurationException | SAXException | IllegalArgumentException invalid) {
             throw new IOException("Invalid XML. DTDs are disabled.");
         }
-        if (!root.getTagName().equals("Configuration")) throw new IOException("Expected a Log4j 2 Configuration.");
+        if (root.getTagName().equals("configuration")) {
+            new LogbackConfiguration(outputs).read(root, "");
+            return;
+        }
+        if (!root.getTagName().equals("Configuration")) throw new IOException("Expected Log4j 2 or Logback XML.");
         for (var section : children(root)) {
             if (!section.getTagName().equals("Properties")) continue;
             for (var item : children(section)) {
@@ -156,16 +176,20 @@ public final class Log4jConfiguration {
         }
     }
 
+    static String outputName(String name, int count) throws IOException {
+        if (count >= 256) throw new IOException("Use at most 256 outputs.");
+        return name.matches("[a-zA-Z0-9._ -]{1,80}") ? name : "Output " + (count + 1);
+    }
+
     private void add(String name, String type, String layout, String pattern) throws IOException {
-        if (outputs.size() >= 256) throw new IOException("Use at most 256 appenders.");
-        if (!name.matches("[a-zA-Z0-9._ -]{1,80}")) name = "Output " + (outputs.size() + 1);
+        name = outputName(name, outputs.size());
         String problem = "";
         String resolved = "";
         if (!LAYOUTS.contains(layout)) {
             layout = "Unknown layout";
             problem = "Unsupported layout";
         } else if (layout.equals("PatternLayout")) {
-            var result = resolve(pattern);
+            var result = resolve(pattern, properties);
             resolved = result.pattern();
             problem = result.problem();
         }
@@ -188,9 +212,9 @@ public final class Log4jConfiguration {
                 || lower.equals("key");
     }
 
-    private record Resolution(String pattern, String problem) {}
+    record Resolution(String pattern, String problem) {}
 
-    private Resolution resolve(String pattern) {
+    static Resolution resolve(String pattern, Map<String, String> properties) {
         for (int step = 0; step <= 32 && pattern.length() <= 1024; step++) {
             int start = pattern.indexOf("${");
             if (start < 0) {
