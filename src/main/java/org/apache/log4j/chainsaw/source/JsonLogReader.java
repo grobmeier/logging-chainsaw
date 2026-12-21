@@ -35,6 +35,7 @@ final class JsonLogReader extends JsonCursor {
             "message",
             "thread",
             "contextMap",
+            "thrown",
             "__REALTIME_TIMESTAMP",
             "__CURSOR",
             "MESSAGE",
@@ -68,6 +69,9 @@ final class JsonLogReader extends JsonCursor {
             "span", Set.of("id"),
             "transaction", Set.of("id"));
 
+    private static final Set<String> THROWABLE = Set.of("name", "message", "extendedStackTrace", "cause");
+    private static final Set<String> FRAME = Set.of("class", "method", "file", "line");
+
     private final byte[] input;
 
     private JsonLogReader(byte[] input) {
@@ -80,6 +84,31 @@ final class JsonLogReader extends JsonCursor {
         var fields = reader.object(FIELDS, 0);
         reader.finish();
         return fields;
+    }
+
+    static Map<String, Object> read(byte[] line, JsonPaths paths) {
+        var reader = new JsonLogReader(line);
+        var fields = new HashMap<String, Object>();
+        reader.collect(paths, fields, 0);
+        reader.finish();
+        return fields;
+    }
+
+    private void collect(JsonPaths paths, Map<String, Object> fields, int depth) {
+        checkDepth(depth);
+        expect('{');
+        if (take('}')) return;
+        do {
+            var node = paths.child(readString());
+            expect(':');
+            if (node == null) skipValue(depth + 1);
+            else if (node.field() == null) collect(node, fields, depth + 1);
+            else {
+                if (fields.containsKey(node.field())) throw duplicateMember();
+                fields.put(node.field(), value(node.field(), depth + 1));
+            }
+        } while (take(','));
+        expect('}');
     }
 
     private Map<String, Object> object(Set<String> keys, int depth) {
@@ -106,6 +135,8 @@ final class JsonLogReader extends JsonCursor {
         if (offset >= input.length) throw error("Missing value");
         if (input[offset] == '"') return readString();
         if (takeNull()) return null;
+        if (key.equals("thrown") || key.equals("cause")) return throwable(depth);
+        if (key.equals("extendedStackTrace")) return frames(depth);
         var children = CHILDREN.get(key);
         if (children != null) {
             if (input[offset] == '{') return object(children, depth);
@@ -116,6 +147,42 @@ final class JsonLogReader extends JsonCursor {
         if (key.equals("contextMap")) return context();
         if (key.equals("MESSAGE") && take('[')) return journalBytes();
         return readInteger();
+    }
+
+    private String throwable(int depth) {
+        var fields = object(THROWABLE, depth);
+        if (!(fields.get("name") instanceof String name)) throw error("Missing exception name");
+        // Log4j stacktraceAsString already includes the exception header and causes.
+        if (fields.get("extendedStackTrace") instanceof String trace && trace.startsWith(name)) return trace;
+        var text = new StringBuilder(name);
+        if (fields.get("message") != null) text.append(": ").append(fields.get("message"));
+        if (fields.get("extendedStackTrace") != null) text.append(fields.get("extendedStackTrace"));
+        if (fields.get("cause") != null) text.append("\nCaused by: ").append(fields.get("cause"));
+        return text.toString();
+    }
+
+    private String frames(int depth) {
+        checkDepth(depth);
+        expect('[');
+        if (take(']')) return "";
+        var text = new StringBuilder();
+        do {
+            var frame = object(FRAME, depth + 1);
+            if (!(frame.get("class") instanceof String owner) || !(frame.get("method") instanceof String method)) {
+                throw error("Incomplete stack frame");
+            }
+            text.append("\n\tat ").append(owner).append('.').append(method).append('(');
+            if (frame.get("file") instanceof String file) {
+                text.append(file);
+                if (frame.get("line") instanceof Number line && line.intValue() > 0)
+                    text.append(':').append(line);
+            } else {
+                text.append("Unknown Source");
+            }
+            text.append(')');
+        } while (take(','));
+        expect(']');
+        return text.toString();
     }
 
     private Map<String, String> context() {
