@@ -17,12 +17,19 @@
 package org.apache.log4j.chainsaw.components.elements.sorttable;
 
 import com.formdev.flatlaf.FlatLaf;
+import java.awt.Point;
+import java.awt.event.ComponentAdapter;
+import java.awt.event.ComponentEvent;
 import java.awt.event.InputEvent;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseListener;
+import java.util.stream.IntStream;
+import javax.accessibility.Accessible;
+import javax.accessibility.AccessibleContext;
 import javax.swing.JTable;
 import javax.swing.JViewport;
 import javax.swing.UIManager;
+import javax.swing.event.ListSelectionEvent;
 import javax.swing.plaf.ColorUIResource;
 import javax.swing.table.JTableHeader;
 import javax.swing.table.TableColumn;
@@ -44,6 +51,163 @@ public class JSortTable extends JTable implements MouseListener {
     protected boolean sortedColumnAscending = true;
     private String sortedColumn;
     private int lastSelectedColumn = -1;
+
+    @Override
+    public AccessibleContext getAccessibleContext() {
+        if (accessibleContext == null && SwingHelper.isMacOSX()) {
+            accessibleContext = new AccessibleHistory();
+        }
+        return super.getAccessibleContext();
+    }
+
+    // AppKit can materialise every cell during a single table query. Keep a window around
+    // the viewport and include the lead selection even when the user scrolls away.
+    private class AccessibleHistory extends AccessibleJTable {
+        private static final int PAGE_SIZE = 64;
+        private transient Accessible focus;
+
+        AccessibleHistory() {
+            JSortTable.this.addComponentListener(new ComponentAdapter() {
+                @Override
+                public void componentMoved(ComponentEvent event) {
+                    if (getRowCount() > PAGE_SIZE) firePropertyChange(ACCESSIBLE_VISIBLE_DATA_PROPERTY, null, null);
+                }
+            });
+        }
+
+        private record Window(int first, int length, int extra) {
+            int size() {
+                return length + (extra >= 0 ? 1 : 0);
+            }
+
+            int row(int index) {
+                if (index < 0 || index >= size()) return -1;
+                return index == length ? extra : first + index;
+            }
+
+            int index(int row) {
+                if (row < 0) return -1;
+                if (row == extra) return length;
+                return row >= first && row < first + length ? row - first : -1;
+            }
+        }
+
+        private Window window() {
+            int count = getRowCount();
+            if (count <= PAGE_SIZE) return new Window(0, count, -1);
+            var view = getVisibleRect();
+            int top = Math.max(0, rowAtPoint(view.getLocation()));
+            int bottom = rowAtPoint(new Point(view.x, view.y + view.height - 1));
+            int visible = JSortTable.this.getParent() instanceof JViewport ? Math.max(1, bottom - top + 1) : 1;
+            int length = Math.min(count, Math.max(PAGE_SIZE, visible + 2));
+            int first = Math.clamp(top - (length - visible) / 2, 0, count - length);
+            int lead = getSelectionModel().getLeadSelectionIndex();
+            int extra = lead >= 0 && lead < count && (lead < first || lead >= first + length) ? lead : -1;
+            return new Window(first, length, extra);
+        }
+
+        @Override
+        public String getAccessibleDescription() {
+            String description = super.getAccessibleDescription();
+            if (description != null || getRowCount() <= PAGE_SIZE) return description;
+            var page = window();
+            return "Rows " + (page.first() + 1) + " to " + (page.first() + page.length()) + " of " + getRowCount();
+        }
+
+        @Override
+        public int getAccessibleRowCount() {
+            return window().size();
+        }
+
+        @Override
+        public int getAccessibleChildrenCount() {
+            return getAccessibleRowCount() * getColumnCount();
+        }
+
+        @Override
+        public Accessible getAccessibleChild(int index) {
+            int columns = getColumnCount();
+            if (index < 0 || columns == 0) return null;
+            int row = window().row(index / columns);
+            if (row < 0) return null;
+            int column = index % columns;
+            if (row == getEditingRow()
+                    && column == getEditingColumn()
+                    && getEditorComponent() instanceof Accessible editor) {
+                return editor;
+            }
+            return new AccessibleJTableCell(JSortTable.this, row, column, index);
+        }
+
+        @Override
+        public Accessible getAccessibleAt(Point point) {
+            return getAccessibleAt(window().index(rowAtPoint(point)), columnAtPoint(point));
+        }
+
+        @Override
+        public Accessible getAccessibleAt(int row, int column) {
+            if (row < 0 || column < 0 || column >= getColumnCount()) return null;
+            return super.getAccessibleAt(row, column);
+        }
+
+        @Override
+        public int[] getSelectedAccessibleRows() {
+            var page = window();
+            return IntStream.range(0, page.size())
+                    .filter(i -> isRowSelected(page.row(i)))
+                    .toArray();
+        }
+
+        @Override
+        public boolean isAccessibleRowSelected(int row) {
+            int actual = window().row(row);
+            return actual >= 0 && isRowSelected(actual);
+        }
+
+        @Override
+        public boolean isAccessibleSelected(int row, int column) {
+            int actual = window().row(row);
+            return actual >= 0 && isCellSelected(actual, column);
+        }
+
+        @Override
+        public boolean isAccessibleChildSelected(int index) {
+            return index >= 0
+                    && getColumnCount() > 0
+                    && isAccessibleSelected(index / getColumnCount(), index % getColumnCount());
+        }
+
+        @Override
+        public int getAccessibleSelectionCount() {
+            return getSelectedAccessibleRows().length * getColumnCount();
+        }
+
+        @Override
+        public Accessible getAccessibleSelection(int index) {
+            var selected = getSelectedAccessibleRows();
+            int columns = getColumnCount();
+            if (index < 0 || index >= selected.length * columns) return null;
+            return getAccessibleAt(selected[index / columns], index % columns);
+        }
+
+        @Override
+        public void addAccessibleSelection(int index) {
+            int columns = getColumnCount();
+            if (index < 0 || columns == 0) return;
+            int row = window().row(index / columns);
+            if (row >= 0) changeSelection(row, index % columns, true, false);
+        }
+
+        @Override
+        public void valueChanged(ListSelectionEvent event) {
+            firePropertyChange(ACCESSIBLE_SELECTION_PROPERTY, false, true);
+            int row = window().index(getSelectionModel().getLeadSelectionIndex());
+            int column = getColumnModel().getSelectionModel().getLeadSelectionIndex();
+            Accessible previous = focus;
+            focus = getAccessibleAt(row, Math.max(0, column));
+            firePropertyChange(ACCESSIBLE_ACTIVE_DESCENDANT_PROPERTY, previous, focus);
+        }
+    }
 
     @Override
     public void updateUI() {
