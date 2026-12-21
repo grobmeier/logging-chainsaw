@@ -115,15 +115,47 @@ final class DockerBookmark {
             throw new IllegalArgumentException("Enter a named Docker context.");
     }
 
+    record Context(String name, boolean current, boolean local) {
+        @Override
+        public String toString() {
+            return name + (current ? " (current)" : "") + (local ? "" : " · remote");
+        }
+    }
+
+    static List<Context> contexts(Supplier<ProcessBuilder> cli) throws IOException, InterruptedException {
+        var builder = cli.get();
+        builder.command().addAll(List.of("context", "ls", "--format", "{{.Name}}\t{{.Current}}\t{{.DockerEndpoint}}"));
+        List<Context> contexts = new ArrayList<>();
+        for (String line : listing(builder)) {
+            if (line.isBlank()) continue;
+            var fields = line.split("\t", -1);
+            if (fields.length != 3) throw new IOException("Unexpected Docker context listing.");
+            String endpoint = fields[2];
+            validateContext(fields[0]);
+            contexts.add(new Context(
+                    fields[0],
+                    Boolean.parseBoolean(fields[1]),
+                    endpoint.startsWith("unix://") || endpoint.startsWith("npipe://")));
+        }
+        return contexts;
+    }
+
     static List<Container> running(Supplier<ProcessBuilder> cli, String context)
             throws IOException, InterruptedException {
         validateContext(context);
         var builder = cli.get();
-        var args = builder.command();
-        args.addAll(List.of("--context", context, "ps", "--no-trunc", "--format", FORMAT));
+        builder.command().addAll(List.of("--context", context, "ps", "--no-trunc", "--format", FORMAT));
+        List<Container> containers = new ArrayList<>();
+        for (String row : listing(builder)) {
+            if (!row.isBlank()) containers.add(new Container(row));
+        }
+        return containers;
+    }
+
+    private static String[] listing(ProcessBuilder builder) throws IOException, InterruptedException {
         Process process;
         try {
-            process = builder.redirectError(ProcessBuilder.Redirect.DISCARD).start();
+            process = builder.start();
         } catch (IOException missing) {
             throw new IOException("Cannot start Docker. Check that the Docker CLI is on PATH.", missing);
         }
@@ -132,19 +164,33 @@ final class DockerBookmark {
                 if (process.isAlive()) process.destroyForcibly();
             });
             process.getOutputStream().close();
+            // Docker may emit warnings on stderr even when the listing succeeds.
+            var diagnostic = new StringBuilder();
+            var drain = Thread.startVirtualThread(() -> {
+                try (var errors = process.getErrorStream()) {
+                    diagnostic.append(new String(errors.readNBytes(8192), StandardCharsets.UTF_8));
+                    errors.transferTo(java.io.OutputStream.nullOutputStream());
+                } catch (IOException ignored) {
+                    // A timed-out process can close its pipes.
+                }
+            });
             byte[] data;
             try (var stream = process.getInputStream()) {
                 data = stream.readNBytes(1048577);
             }
             if (data.length > 1048576) throw new IOException("Container listing exceeds 1 MiB.");
-            if (process.waitFor() != 0)
-                throw new IOException(
-                        "Cannot list containers. Check the context, Docker daemon and access permissions.");
-            List<Container> containers = new ArrayList<>();
-            for (String row : new String(data, StandardCharsets.UTF_8).split("\\R")) {
-                if (!row.isBlank()) containers.add(new Container(row));
+            String text = new String(data, StandardCharsets.UTF_8);
+            if (process.waitFor() != 0) {
+                drain.join(1000);
+                if (!drain.isAlive()
+                        && diagnostic
+                                .toString()
+                                .toLowerCase(java.util.Locale.ROOT)
+                                .contains("permission denied"))
+                    throw new IOException("Docker denied permission. Check your access to this context.");
+                throw new IOException("Cannot reach Docker. Start the daemon or select another context.");
             }
-            return containers;
+            return text.split("\\R");
         } finally {
             if (process.isAlive()) process.destroyForcibly();
         }
