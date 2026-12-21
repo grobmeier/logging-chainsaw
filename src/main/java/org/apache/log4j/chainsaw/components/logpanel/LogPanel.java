@@ -995,7 +995,22 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
 
         JPanel eventsAndStatusPanel = new JPanel(new BorderLayout());
 
-        eventsPane = new JScrollPane(table);
+        eventsPane = new JScrollPane();
+        eventsPane.setViewport(new JViewport() {
+            @Override
+            public void setBounds(int x, int y, int width, int height) {
+                // Capture the old bottom before Swing changes the extent. Do not disturb manual scrolling.
+                boolean atEnd = height > 0
+                        && height < getHeight()
+                        && isScrollToBottom()
+                        && !isPaused()
+                        && table.getHeight() > height
+                        && getViewPosition().y + getHeight() >= table.getHeight();
+                super.setBounds(x, y, width, height);
+                if (atEnd) setViewPosition(new Point(getViewPosition().x, table.getHeight() - height));
+            }
+        });
+        eventsPane.setViewportView(table);
         eventsPane.getVerticalScrollBar().setUnitIncrement(ChainsawConstants.DEFAULT_ROW_HEIGHT * 2);
 
         eventsAndStatusPanel.add(eventsPane, BorderLayout.CENTER);
