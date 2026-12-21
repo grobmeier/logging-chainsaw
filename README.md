@@ -153,6 +153,26 @@ or integer epoch milliseconds. You can also map `thread`, `context` (a map of
 strings) and `exception`. Dots separate object keys. Use one object per line.
 Chainsaw does not expand arrays or load external templates.
 
+## Inspect diagnostic context
+
+Select an event and open **Context…** in the details toolbar. The inspector
+lists the mapped fields, their origins, Thread Context stack entries and NDC.
+Log4j JSON uses `contextMap`, `contextStack` and `ndc`. Logback patterns use
+`%mdc{key}` or `%X{key}`. An empty pattern field cannot tell you whether
+the application supplied an empty string or omitted the value.
+
+- Select **Show column** to display the field in the current tab. The column
+  distinguishes `(absent)` from `(empty)`. Stack positions start at zero.
+- Select **Match across sources** to open a live tab with matching history
+  and new events. Matching compares the field and value exactly, including
+  case, punctuation and leading zeros. An absent key never matches an empty
+  string. The tab includes the selected column.
+
+XML and ZIP snapshots preserve MDC entries, the map origin, stack entries
+and NDC. They contain the parsed message, not the original JSON, unmapped
+JSON fields, column selections or live filters. Snapshots can contain
+sensitive context values.
+
 ## Identify the source of an event
 
 Expression tabs show a **SOURCE** column. Use the displayed value in a filter,
