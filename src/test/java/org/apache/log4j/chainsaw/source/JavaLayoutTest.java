@@ -35,7 +35,7 @@ public class JavaLayoutTest {
     @Test
     public void readsBothBackendSamplesAndPreservesMismatches() throws Exception {
         // Log4j 2.25.3 and Logback 1.4.5 generated the same header.
-        for (JavaLayout.Dialect dialect : JavaLayout.Dialect.values()) {
+        for (JavaLayout.Dialect dialect : java.util.List.of(JavaLayout.Dialect.LOG4J2, JavaLayout.Dialect.LOGBACK)) {
             String pattern = dialect == JavaLayout.Dialect.LOGBACK ? PATTERN.replace("%X", "%mdc") : PATTERN;
             var parser = new TextLogParser("fallback", JavaLayout.compile(dialect, pattern));
             var events = new ArrayList<ChainsawLoggingEvent>();

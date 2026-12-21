@@ -245,6 +245,22 @@ public class TextLogSourceTest {
     }
 
     @Test
+    public void appliesJsonPathsToFilesAndCommandStreams() throws Exception {
+        Path input = sample("json-custom");
+        var layout = JavaLayout.compile(
+                JavaLayout.Dialect.JSON, "time=meta.at level=meta.severity logger=category message=text");
+        for (var source : List.of(new TextLogSource(input, false, status::add), testCommand(input.toString()))) {
+            try {
+                source.setLayout(layout);
+                start(source);
+                assertEquals("save failed", rows.poll(5, SECONDS));
+            } finally {
+                source.shutdown();
+            }
+        }
+    }
+
+    @Test
     public void jsonSkipsUnrelatedFieldsButValidatesTheirContents() {
         String record =
                 """
