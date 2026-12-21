@@ -64,6 +64,7 @@ public class LoggingEventWrapper {
                 + bytes(loggingEvent.m_logger)
                 + bytes(loggingEvent.m_threadName)
                 + bytes(loggingEvent.m_ndc);
+        for (String item : loggingEvent.contextStack) retainedBytes += 32L + bytes(item);
         var location = loggingEvent.m_locationInfo;
         if (location != null) {
             retainedBytes += bytes(location.className) + bytes(location.methodName) + bytes(location.fileName);

@@ -49,6 +49,8 @@ public class ChainsawLoggingEvent {
     public final String m_logger;
     public final LocationInfo m_locationInfo;
     public final String m_ndc;
+    public final String contextOrigin;
+    public final java.util.List<String> contextStack;
     public final Map<String, String> m_mdc;
     private Map<String, String> m_properties;
 
@@ -62,6 +64,8 @@ public class ChainsawLoggingEvent {
         m_logger = b.m_logger;
         m_locationInfo = b.m_locationInfo;
         m_ndc = b.m_ndc;
+        contextStack = b.contextStack;
+        contextOrigin = b.contextOrigin;
         m_mdc = b.m_mdc;
         m_properties = new HashMap<>();
     }
