@@ -164,6 +164,89 @@ public class FollowRepaintTest {
     }
 
     @Test
+    public void rollingHistoryReusesColourAndSearchMarks() throws Exception {
+        assumeFalse(GraphicsEnvironment.isHeadless());
+        var original = System.getProperty("user.home");
+        System.setProperty("user.home", home.getRoot().getAbsolutePath());
+        try {
+            var file = home.newFile("rolling.log");
+            var settings = new SettingsManager();
+            settings.getGlobalConfiguration().setProperty("cyclicBufferSize", 4);
+            SwingUtilities.invokeAndWait(() -> {
+                ui = new LogUI(settings);
+                ui.activateViewer();
+                ui.openLogFile(file, true);
+            });
+            drain();
+            SwingUtilities.invokeAndWait(() -> {
+                panel = ui.getCurrentLogPanel();
+                panel.receiveChainsawEventBatch(
+                        List.of(error("expired"), event("plain"), error("keep"), event("keep match")));
+                panel.updateFindRule("MSG ~= 'keep'");
+            });
+            drain();
+            SwingUtilities.invokeAndWait(() -> {
+                table = visible(panel, JTable.class);
+                var strip = overview(panel);
+                assertNotNull(strip);
+                assertEquals(2, strip.primaryList.size());
+                assertEquals(2, strip.secondaryList.size());
+                var retained = strip.primaryList.getLast();
+                panel.receiveChainsawEventBatch(List.of(event("new"), error("latest")));
+                assertEquals(
+                        List.of(0, 3),
+                        strip.primaryList.stream().map(m -> m.rowNum).toList());
+                assertEquals(
+                        List.of(0, 1),
+                        strip.secondaryList.stream().map(m -> m.rowNum).toList());
+                assertSame("reuse retained marks", retained, strip.primaryList.getFirst());
+                assertEquals(
+                        "keep",
+                        strip.getEventWrapperAtPosition(0).loggingEventWrapper.getLoggingEvent().m_message);
+                strip.dispatchEvent(new MouseEvent(strip, MouseEvent.MOUSE_CLICKED, 0, 0, 1, 0, 1, false));
+                assertEquals(0, table.getSelectedRow());
+
+                panel.receiveChainsawEventBatch(
+                        List.of(error("discard"), event("b"), error("a"), event("d"), error("c")));
+                assertTrue(strip.secondaryList.isEmpty());
+                assertEquals(
+                        List.of(1, 3),
+                        strip.primaryList.stream().map(m -> m.rowNum).toList());
+                var model = (ChainsawCyclicBufferTableModel) table.getModel();
+                model.fireTableRowsUpdated(1, 1);
+                panel.receiveChainsawEventBatch(List.of(event("e")));
+                assertEquals(
+                        List.of(0, 2),
+                        strip.primaryList.stream().map(m -> m.rowNum).toList());
+                model.sortColumn(model.findColumn("MESSAGE"), true);
+                panel.receiveChainsawEventBatch(List.of(error("z")));
+                assertEquals(
+                        List.of(0, 3),
+                        strip.primaryList.stream().map(m -> m.rowNum).toList());
+                panel.clearEvents();
+                assertNull(strip.getEventWrapperAtPosition(0));
+            });
+        } finally {
+            SwingUtilities.invokeAndWait(() -> {
+                if (ui != null) {
+                    ui.getSources().forEach(session -> session.shutdown());
+                    ui.dispose();
+                }
+            });
+            System.setProperty("user.home", original);
+        }
+    }
+
+    private static ChainsawLoggingEvent error(String message) {
+        return new ChainsawLoggingEventBuilder()
+                .setLogger("test")
+                .setLevel(Level.ERROR)
+                .setTimestamp(Instant.ofEpochMilli(1000))
+                .setMessage(message)
+                .create();
+    }
+
+    @Test
     public void followLooksUpTimeGapsOnlyOnDemand() throws Exception {
         assumeFalse(GraphicsEnvironment.isHeadless());
         var original = System.getProperty("user.home");
