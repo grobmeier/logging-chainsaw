@@ -20,6 +20,7 @@ import java.awt.*;
 import javax.swing.*;
 import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.JTableHeader;
+import org.apache.log4j.chainsaw.ChainsawConstants;
 
 /**
  * A Table Column header renederer that displays a nice Up/Down arrow
@@ -67,8 +68,19 @@ public class SortHeaderRenderer extends DefaultTableCellRenderer {
 
         Icon icon = ascending ? ASCENDING : DECENDING;
         setIcon((col == index) ? icon : NONSORTED);
-        setText((value == null) ? "" : value.toString());
+        String name = value == null ? "" : value.toString();
+        setHorizontalAlignment(ChainsawConstants.MESSAGE_COL_NAME.equalsIgnoreCase(name) ? LEADING : CENTER);
+        setText(name);
         setBorder(UIManager.getBorder("TableHeader.cellBorder"));
+
+        boolean compact = ChainsawConstants.LOG4J_MARKER_COL_NAME.equalsIgnoreCase(name)
+                && table != null
+                && col >= 0
+                && col < table.getColumnCount()
+                && table.getColumnModel().getColumn(col).getWidth() < getPreferredSize().width;
+        if (compact) setText("M");
+        setToolTipText(compact ? name : null);
+        getAccessibleContext().setAccessibleName(compact ? name : null);
 
         return this;
     }
