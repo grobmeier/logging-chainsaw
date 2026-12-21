@@ -29,6 +29,13 @@ public class ChainsawLoggingEventBuilder {
     Instant m_timestamp;
     Level m_level;
     String m_message;
+    byte[] originalJson;
+
+    public ChainsawLoggingEventBuilder setOriginalJson(byte[] line) {
+        originalJson = line.clone();
+        return this;
+    }
+
     int messageBodyOffset;
     String m_threadName;
     String m_logger;
@@ -47,6 +54,7 @@ public class ChainsawLoggingEventBuilder {
         m_timestamp = evt.m_timestamp;
         m_level = evt.m_level;
         m_message = evt.m_message;
+        originalJson = evt.originalJson;
         messageBodyOffset = evt.messageBodyOffset;
         m_threadName = evt.m_threadName;
         m_logger = evt.m_logger;
@@ -62,6 +70,7 @@ public class ChainsawLoggingEventBuilder {
         m_timestamp = null;
         m_level = null;
         m_message = null;
+        originalJson = null;
         messageBodyOffset = 0;
         m_logger = null;
         m_locationInfo = null;
@@ -92,6 +101,7 @@ public class ChainsawLoggingEventBuilder {
         if (bodyOffset < 0 || bodyOffset > (inMessage == null ? 0 : inMessage.length())) {
             throw new IllegalArgumentException("Invalid message body offset");
         }
+        originalJson = null;
         m_message = inMessage;
         messageBodyOffset = bodyOffset;
         return this;

@@ -59,6 +59,7 @@ public class LoggingEventWrapper {
         if (retainedBytes != 0) return;
         // Charge two bytes per UTF-16 code unit without encoding or copying the message.
         retainedBytes = 256L
+                + loggingEvent.originalJsonBytes()
                 + bytes(loggingEvent.m_message)
                 + bytes(loggingEvent.m_logger)
                 + bytes(loggingEvent.m_threadName)

@@ -85,7 +85,7 @@ final class DetailView {
             pane.setFont(new Font(
                     Font.MONOSPACED, Font.PLAIN, UIManager.getFont("Label.font").getSize()));
             if (stack.isSelected()) navigation.showTrace(parts.trace);
-            else pane.setText(event.m_message);
+            else pane.setText(event.getOriginalMessage());
         }
         pane.setCaretPosition(0);
     }

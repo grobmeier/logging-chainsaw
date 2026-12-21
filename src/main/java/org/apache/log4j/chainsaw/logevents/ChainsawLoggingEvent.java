@@ -34,6 +34,16 @@ public class ChainsawLoggingEvent {
     public final Instant m_timestamp;
     public final Level m_level;
     public final String m_message;
+    final byte[] originalJson;
+
+    public String getOriginalMessage() {
+        return originalJson == null ? m_message : new String(originalJson, java.nio.charset.StandardCharsets.UTF_8);
+    }
+
+    public int originalJsonBytes() {
+        return originalJson == null ? 0 : originalJson.length;
+    }
+
     final int messageBodyOffset;
     public final String m_threadName;
     public final String m_logger;
@@ -46,6 +56,7 @@ public class ChainsawLoggingEvent {
         m_timestamp = b.m_timestamp;
         m_level = b.m_level;
         m_message = b.m_message;
+        originalJson = b.originalJson;
         messageBodyOffset = b.messageBodyOffset;
         m_threadName = b.m_threadName;
         m_logger = b.m_logger;
