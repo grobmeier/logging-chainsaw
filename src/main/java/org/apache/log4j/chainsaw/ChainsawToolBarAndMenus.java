@@ -453,7 +453,7 @@ public class ChainsawToolBarAndMenus implements ChangeListener {
         JMenu helpMenu = new JMenu("Help");
         helpMenu.setMnemonic('H');
 
-        JMenuItem about = new JMenuItem("About Chainsaw v2...");
+        JMenuItem about = new JMenuItem("About Chainsaw...");
         about.setMnemonic('A');
         about.addActionListener(e -> logui.showAboutBox());
 
