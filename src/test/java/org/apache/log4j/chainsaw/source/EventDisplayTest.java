@@ -27,6 +27,7 @@ import javax.accessibility.AccessibleRole;
 import javax.swing.*;
 import org.apache.log4j.chainsaw.ApplicationPreferenceModel;
 import org.apache.log4j.chainsaw.ChainsawColumns;
+import org.apache.log4j.chainsaw.ChainsawConstants;
 import org.apache.log4j.chainsaw.ChainsawCyclicBufferTableModel;
 import org.apache.log4j.chainsaw.LoggingEventWrapper;
 import org.apache.log4j.chainsaw.TableColorizingRenderer;
@@ -83,6 +84,59 @@ public class EventDisplayTest {
 
     @Rule
     public TemporaryFolder home = new TemporaryFolder();
+
+    @Test
+    public void renderingOnlyResizesRowsWhenTheirHeightChanges() throws Exception {
+        org.junit.Assume.assumeFalse(java.awt.GraphicsEnvironment.isHeadless());
+        String original = System.getProperty("user.home");
+        System.setProperty("user.home", home.getRoot().getAbsolutePath());
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                var settings = new SettingsManager();
+                var config = settings.getGlobalConfiguration();
+                var colors = new RuleColorizer();
+                var model = new ChainsawCyclicBufferTableModel(5, colors, "display");
+                var table = new JTable(model) {
+                    int resizes;
+
+                    @Override
+                    public void setRowHeight(int row, int height) {
+                        resizes++;
+                        super.setRowHeight(row, height);
+                    }
+                };
+                table.setRowHeight(ChainsawConstants.DEFAULT_ROW_HEIGHT);
+                var renderer = new TableColorizingRenderer(
+                        settings,
+                        colors,
+                        model,
+                        new LogPanelPreferenceModel(config),
+                        new ApplicationPreferenceModel(config),
+                        true);
+                int message = ChainsawColumns.INDEX_MESSAGE_COL_NAME - 1;
+                String text = "first\nsecond\nthird";
+                model.isAddRow(new LoggingEventWrapper(new ChainsawLoggingEventBuilder()
+                        .setLogger("test")
+                        .setLevel(org.apache.log4j.chainsaw.logevents.Level.INFO)
+                        .setTimestamp(java.time.Instant.EPOCH)
+                        .setMessage(text)
+                        .create()));
+                renderer.getTableCellRendererComponent(table, text, false, false, 0, message);
+                assertEquals("unchanged height must not trigger another paint", 0, table.resizes);
+
+                renderer.setWrapMessage(true);
+                renderer.getTableCellRendererComponent(table, text, false, false, 0, message);
+                assertTrue(table.getRowHeight(0) > table.getRowHeight());
+                assertEquals(1, table.resizes);
+                renderer.setWrapMessage(false);
+                renderer.getTableCellRendererComponent(table, text, false, false, 0, message);
+                assertEquals(table.getRowHeight(), table.getRowHeight(0));
+                assertEquals(2, table.resizes);
+            });
+        } finally {
+            System.setProperty("user.home", original);
+        }
+    }
 
     @Test
     public void tableShowsBodyAndEmphasizesOnlyTheLevelForDefaultWarnings() throws Exception {
