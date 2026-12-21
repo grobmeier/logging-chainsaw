@@ -3299,7 +3299,11 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
                     first = 0;
                     last = size - 1;
                 }
-                if (first == 0 && last == size - 1) {
+                if (e instanceof ChainsawCyclicBufferTableModel.RollingUpdate update) {
+                    shiftMarks(primaryList, update.removedRows());
+                    shiftMarks(secondaryList, update.removedRows());
+                    first = size - update.removedRows();
+                } else if (first == 0 && last == size - 1) {
                     primaryList.clear();
                     secondaryList.clear();
                 } else if (e.getType() != TableModelEvent.INSERT) {
@@ -3311,9 +3315,12 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
                 for (int i = first; i <= last; i++) {
                     LoggingEventWrapper row = tableModel.getRow(i);
                     if (row == null) break;
-                    ThumbnailLoggingEventWrapper mark = new ThumbnailLoggingEventWrapper(i, row);
-                    if (primaryMatches(mark)) primaryList.add(mark);
-                    if (secondaryMatches(mark)) secondaryList.add(mark);
+                    addMarks(i, row);
+                }
+                // A single-row edit can append a mark before the end of the visible history.
+                if (last < size - 1) {
+                    primaryList.sort(Comparator.comparingInt(mark -> mark.rowNum));
+                    secondaryList.sort(Comparator.comparingInt(mark -> mark.rowNum));
                 }
                 // Marker positions depend on the row count, but the strip's size is fixed.
                 if (hadMarks || !primaryList.isEmpty() || !secondaryList.isEmpty()) {
@@ -3345,32 +3352,29 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
             return closestRow;
         }
 
-        boolean primaryMatches(ThumbnailLoggingEventWrapper wrapper) {
-            return !wrapper.loggingEventWrapper
-                    .getColorRuleBackground()
-                    .equals(ChainsawConstants.COLOR_DEFAULT_BACKGROUND);
+        private void shiftMarks(List<ThumbnailLoggingEventWrapper> marks, int removed) {
+            int expired = 0;
+            while (expired < marks.size() && marks.get(expired).rowNum < removed) expired++;
+            if (expired > 0) marks.subList(0, expired).clear();
+            for (var mark : marks) mark.rowNum -= removed;
         }
 
-        boolean secondaryMatches(ThumbnailLoggingEventWrapper wrapper) {
-            return wrapper.loggingEventWrapper.isSearchMatch();
+        private void addMarks(int index, LoggingEventWrapper row) {
+            // Each list shifts its own positions, even when the same event matches both.
+            if (!row.getColorRuleBackground().equals(ChainsawConstants.COLOR_DEFAULT_BACKGROUND)) {
+                primaryList.add(new ThumbnailLoggingEventWrapper(index, row));
+            }
+            if (row.isSearchMatch()) {
+                secondaryList.add(new ThumbnailLoggingEventWrapper(index, row));
+            }
         }
 
         private void configureColors() {
             secondaryList.clear();
             primaryList.clear();
-
-            int i = 0;
-            for (Object o : tableModel.getFilteredEvents()) {
-                LoggingEventWrapper loggingEventWrapper = (LoggingEventWrapper) o;
-                ThumbnailLoggingEventWrapper wrapper = new ThumbnailLoggingEventWrapper(i, loggingEventWrapper);
-                if (secondaryMatches(wrapper)) {
-                    secondaryList.add(wrapper);
-                }
-                i++;
-                // only add if there is a color defined
-                if (primaryMatches(wrapper)) {
-                    primaryList.add(wrapper);
-                }
+            int index = 0;
+            for (var row : tableModel.getFilteredEvents()) {
+                addMarks(index++, row);
             }
             revalidate();
             repaint();

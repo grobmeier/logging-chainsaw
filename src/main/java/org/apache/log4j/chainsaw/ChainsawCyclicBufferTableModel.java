@@ -28,6 +28,7 @@ import java.util.Objects;
 import java.util.Set;
 import javax.swing.*;
 import javax.swing.event.EventListenerList;
+import javax.swing.event.TableModelEvent;
 import javax.swing.table.AbstractTableModel;
 import org.apache.log4j.chainsaw.color.RuleColorizer;
 import org.apache.log4j.chainsaw.components.loggernamepanel.LoggerNameListener;
@@ -752,13 +753,33 @@ public class ChainsawCyclicBufferTableModel extends AbstractTableModel
         }
     }
 
+    /** A full Swing update that preserves the order of the surviving rows. */
+    public static final class RollingUpdate extends TableModelEvent {
+        private static final long serialVersionUID = 1L;
+        private final int removed;
+
+        private RollingUpdate(ChainsawCyclicBufferTableModel model, int size, int removed) {
+            super(model, 0, size - 1);
+            this.removed = removed;
+        }
+
+        public int removedRows() {
+            return removed;
+        }
+    }
+
     @Override
     public void fireTableEvent(final int begin, final int end, final int count) {
         SwingHelper.invokeOnEDT(() -> {
             if (visibleEviction) {
                 visibleEviction = false;
                 if (begin == getRowCount() && begin > 0) {
-                    fireTableRowsUpdated(0, begin - 1);
+                    // With unchanged size, every visible append displaced one row from the front.
+                    if (!sortEnabled && count > 0 && count < begin) {
+                        fireTableChanged(new RollingUpdate(this, begin, count));
+                    } else {
+                        fireTableRowsUpdated(0, begin - 1);
+                    }
                 } else {
                     fireTableDataChanged();
                 }
