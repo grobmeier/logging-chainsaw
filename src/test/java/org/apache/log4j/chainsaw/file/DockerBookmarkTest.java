@@ -50,6 +50,16 @@ public class DockerBookmarkTest {
     public static class Fake {
         public static void main(String[] args) throws Exception {
             Path dir = Path.of(args[0]);
+            if (args[1].equals("context") && args[2].equals("ls")) {
+                System.err.println("Warning: extra Docker CLI diagnostic");
+                System.out.print(Files.readString(dir.resolve("contexts")));
+                return;
+            }
+            Files.writeString(dir.resolve("discovery"), args[2]);
+            if (args[2].equals("denied")) {
+                System.err.println("permission denied while trying to connect");
+                System.exit(1);
+            }
             if (!args[1].equals("--context") || !args[2].equals("local-dev")) System.exit(2);
             if (args[3].equals("ps")) {
                 System.out.print(Files.readString(dir.resolve("ps")));
@@ -72,6 +82,76 @@ public class DockerBookmarkTest {
                 }
             } else System.exit(3);
         }
+    }
+
+    @Test
+    public void pickerRequiresExplicitRemoteAccessAndFiltersLocalResultsWithoutSaving() throws Exception {
+        Path dir = home.getRoot().toPath();
+        Files.writeString(
+                dir.resolve("contexts"), "remote\ttrue\tssh://host\nlocal-dev\tfalse\tunix:///tmp/docker.sock\n");
+        Files.writeString(
+                dir.resolve("ps"),
+                "abc123\tapi-1\tapp:v1\trunning\tshop\tapi\n" + "def456\tdb-1\tdb:v1\trunning\tbilling\tdb\n");
+        var command = cli();
+        var pending = new LinkedBlockingQueue<DockerPicker>();
+        javax.swing.SwingUtilities.invokeAndWait(() -> {
+            var picker = new DockerPicker(() -> {
+                assertFalse(javax.swing.SwingUtilities.isEventDispatchThread());
+                return command.get();
+            });
+            picker.load();
+            pending.add(picker);
+        });
+        var picker = pending.take();
+        await(() -> picker.contexts.getItemCount() == 2);
+        javax.swing.SwingUtilities.invokeAndWait(() -> {
+            assertFalse(Files.exists(dir.resolve("discovery")));
+            assertFalse(picker.open.isEnabled());
+            picker.contexts.setSelectedIndex(1);
+        });
+        await(() -> picker.table.getRowCount() == 2);
+        javax.swing.SwingUtilities.invokeAndWait(() -> {
+            picker.search.setText("BILLING");
+            assertEquals(1, picker.table.getRowCount());
+            assertEquals("def456", picker.selected().id);
+            var source = picker.temporary();
+            assertTrue(source.follow);
+            assertEquals("db-1", source.target);
+            assertEquals("local-dev", source.context);
+            assertFalse(Files.exists(dir.resolve(source.name + ".properties")));
+            picker.search.setText("not-found");
+            assertFalse(picker.open.isEnabled());
+            picker.contexts.setSelectedIndex(0);
+            assertEquals(0, picker.table.getRowCount());
+        });
+        assertEquals("local-dev", Files.readString(dir.resolve("discovery")));
+    }
+
+    private static void await(java.util.function.BooleanSupplier ready) throws Exception {
+        var result = new java.util.concurrent.atomic.AtomicBoolean();
+        for (int i = 0; i < 200; i++) {
+            javax.swing.SwingUtilities.invokeAndWait(() -> result.set(ready.getAsBoolean()));
+            if (result.get()) return;
+            Thread.sleep(25);
+        }
+        fail("Docker picker did not finish loading");
+    }
+
+    @Test
+    public void listsContextsWithoutConnectingAndDistinguishesDaemonErrors() throws Exception {
+        Path dir = home.getRoot().toPath();
+        Files.writeString(
+                dir.resolve("contexts"), "remote\ttrue\tssh://host\nlocal-dev\tfalse\tunix:///tmp/docker.sock\n");
+        var contexts = DockerBookmark.contexts(cli());
+        assertEquals(2, contexts.size());
+        assertTrue(contexts.getFirst().current());
+        assertFalse(contexts.getFirst().local());
+        assertTrue(contexts.getLast().local());
+        assertFalse(Files.exists(dir.resolve("discovery")));
+        var denied = assertThrows(java.io.IOException.class, () -> DockerBookmark.running(cli(), "denied"));
+        assertTrue(denied.getMessage().contains("permission"));
+        var offline = assertThrows(java.io.IOException.class, () -> DockerBookmark.running(cli(), "other"));
+        assertTrue(offline.getMessage().contains("daemon"));
     }
 
     @Test
