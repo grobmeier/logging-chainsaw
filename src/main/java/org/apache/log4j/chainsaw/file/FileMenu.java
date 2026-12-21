@@ -160,7 +160,7 @@ public class FileMenu extends JMenu {
                     actions[3]);
             if (choice < 0 || choice == 3) return;
             JavaLayout layout = panel.approvedLayout();
-            if (layout == null) {
+            if (!panel.hasApproval()) {
                 JOptionPane.showMessageDialog(logUI, "Preview a matching sample first.");
                 continue;
             }

@@ -22,19 +22,26 @@ import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import javax.swing.table.DefaultTableModel;
 import org.apache.log4j.chainsaw.source.JavaLayout;
+import org.apache.log4j.chainsaw.source.Log4jConfiguration;
 
 final class LayoutPreview extends JPanel {
-    final JComboBox<String> dialect = new JComboBox<>(new String[] {"Log4j 2", "Logback"});
+    final JComboBox<String> dialect = new JComboBox<>(new String[] {"Log4j 2", "Logback", "JSON Lines"});
     final JTextField pattern = new JTextField("%d{HH:mm:ss.SSS} [%thread] %-5level %logger - %msg%n", 45);
     final JTextArea samples = new JTextArea(5, 65);
     final DefaultTableModel results = new DefaultTableModel(new String[] {"Raw line", "Parsed fields"}, 0);
     private final JLabel status = new JLabel();
     private JavaLayout approved;
+    private boolean approvedJson;
+    private final JButton load = new JButton("Import Log4j 2…");
 
     LayoutPreview() {
         super(new BorderLayout(6, 8));
         JPanel options = new JPanel(new BorderLayout(6, 6));
-        options.add(dialect, BorderLayout.WEST);
+        JPanel inputs = new JPanel(new BorderLayout(6, 0));
+        load.addActionListener(e -> chooseConfiguration());
+        inputs.add(load, BorderLayout.WEST);
+        inputs.add(dialect, BorderLayout.CENTER);
+        options.add(inputs, BorderLayout.WEST);
         options.add(pattern, BorderLayout.CENTER);
         JButton preview = new JButton("Preview");
         preview.addActionListener(e -> preview());
@@ -76,14 +83,78 @@ final class LayoutPreview extends JPanel {
         };
         pattern.getDocument().addDocumentListener(edits);
         samples.getDocument().addDocumentListener(edits);
-        dialect.addActionListener(e -> resetPreview());
+        dialect.addActionListener(e -> {
+            pattern.setEnabled(dialect.getSelectedIndex() != 2);
+            resetPreview();
+        });
         resetPreview();
     }
 
     private void resetPreview() {
         approved = null;
+        approvedJson = false;
         results.setRowCount(0);
         status.setText("Preview a matching header before selecting a source.");
+    }
+
+    private void chooseConfiguration() {
+        var chooser = new JFileChooser();
+        chooser.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter(
+                "Log4j 2 configuration (*.xml, *.properties)", "xml", "properties"));
+        if (chooser.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) return;
+        var file = chooser.getSelectedFile().toPath();
+        resetPreview();
+        load.setEnabled(false);
+        status.setText("Reading layout definitions…");
+        new SwingWorker<java.util.List<Log4jConfiguration.Output>, Void>() {
+            @Override
+            protected java.util.List<Log4jConfiguration.Output> doInBackground() throws Exception {
+                return Log4jConfiguration.read(file);
+            }
+
+            @Override
+            protected void done() {
+                load.setEnabled(true);
+                if (!isShowing()) return;
+                try {
+                    var choices = get();
+                    if (choices.isEmpty()) {
+                        status.setText("No Console, File or RollingFile appenders found.");
+                        return;
+                    }
+                    var selected = (Log4jConfiguration.Output) JOptionPane.showInputDialog(
+                            LayoutPreview.this,
+                            "Choose an appender to preview.",
+                            "Log4j 2 layouts",
+                            JOptionPane.PLAIN_MESSAGE,
+                            null,
+                            choices.toArray(),
+                            choices.getFirst());
+                    resetPreview();
+                    if (selected != null) select(selected);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                } catch (java.util.concurrent.ExecutionException invalid) {
+                    status.setText("Cannot read the configuration. Use XML without a DTD or properties up to 1 MiB.");
+                }
+            }
+        }.execute();
+    }
+
+    void select(Log4jConfiguration.Output output) {
+        resetPreview();
+        dialect.setSelectedIndex(output.json() ? 2 : 0);
+        pattern.setText(output.pattern());
+        if (!output.problem().isEmpty()) status.setText(output.problem() + ". Enter a pattern manually.");
+        else
+            status.setText(
+                    output.json()
+                            ? "Paste one JSON event per line. The source will use automatic detection."
+                            : "Paste sample lines to check the imported pattern.");
+    }
+
+    boolean hasApproval() {
+        return load.isEnabled() && (approved != null || approvedJson);
     }
 
     JavaLayout approvedLayout() {
@@ -97,16 +168,22 @@ final class LayoutPreview extends JPanel {
             return;
         }
         try {
-            JavaLayout layout = JavaLayout.compile(
-                    dialect.getSelectedIndex() == 0 ? JavaLayout.Dialect.LOG4J2 : JavaLayout.Dialect.LOGBACK,
-                    pattern.getText());
+            boolean json = dialect.getSelectedIndex() == 2;
+            JavaLayout layout = json
+                    ? null
+                    : JavaLayout.compile(
+                            dialect.getSelectedIndex() == 0 ? JavaLayout.Dialect.LOG4J2 : JavaLayout.Dialect.LOGBACK,
+                            pattern.getText());
             int matches = 0;
             for (String line : samples.getText().lines().limit(100).toArray(String[]::new)) {
-                String fields = layout.preview(line);
+                String fields = json ? JavaLayout.previewJson(line) : layout.preview(line);
                 if (fields != null) matches++;
                 results.addRow(new Object[] {line, fields == null ? "Raw line" : fields});
             }
-            if (matches > 0) approved = layout;
+            if (matches > 0) {
+                approved = layout;
+                approvedJson = json;
+            }
             status.setText(matches + " matching headers in the first " + results.getRowCount()
                     + " lines. Unmatched text stays readable.");
         } catch (IllegalArgumentException ex) {
