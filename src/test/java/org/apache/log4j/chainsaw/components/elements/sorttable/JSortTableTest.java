@@ -17,9 +17,16 @@
 package org.apache.log4j.chainsaw.components.elements.sorttable;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 
+import java.awt.Point;
 import javax.swing.JTable;
+import javax.swing.JViewport;
 import javax.swing.SwingUtilities;
+import javax.swing.table.DefaultTableModel;
+import org.apache.log4j.chainsaw.SortTableModel;
+import org.apache.log4j.chainsaw.helper.SwingHelper;
 import org.junit.Test;
 
 public class JSortTableTest {
@@ -36,6 +43,71 @@ public class JSortTableTest {
             table.setSize(100, 100);
             JSortTable.layoutMessage(table);
             assertEquals(75, table.getColumn("MESSAGE").getWidth());
+        });
+    }
+
+    @Test
+    public void macAccessibilityTracksTheViewportAndSelectionAtCapacity() throws Exception {
+        org.junit.Assume.assumeTrue(SwingHelper.isMacOSX());
+        SwingUtilities.invokeAndWait(() -> {
+            class History extends DefaultTableModel implements SortTableModel {
+                public void sortColumn(int column, boolean ascending) {}
+
+                public void sort() {}
+
+                public boolean isSortable(int column) {
+                    return false;
+                }
+
+                public boolean isSortEnabled() {
+                    return false;
+                }
+            }
+            var model = new History();
+            model.addColumn("MESSAGE");
+            model.setRowCount(50000);
+            var table = new JSortTable(model);
+            model.setValueAt("middle", 25000, 0);
+            model.setValueAt("latest", 49999, 0);
+            table.setRowHeight(20);
+            table.setSize(300, 1000000);
+            assertTrue(table.getAccessibleContext().getAccessibleTable().getAccessibleRowCount() <= 100);
+            var viewport = new JViewport();
+            viewport.setSize(300, 180);
+            viewport.setView(table);
+            viewport.doLayout();
+            var context = table.getAccessibleContext();
+            var rows = context.getAccessibleTable();
+            assertTrue("native enumeration must stay bounded", rows.getAccessibleRowCount() <= 100);
+            assertEquals(rows.getAccessibleRowCount(), context.getAccessibleChildrenCount());
+            table.setRowSelectionInterval(49999, 49999);
+            viewport.setViewPosition(new Point(0, 25000 * 20));
+            var cell = context.getAccessibleComponent().getAccessibleAt(new Point(1, 25000 * 20 + 1));
+            int index = cell.getAccessibleContext().getAccessibleIndexInParent();
+            assertEquals(
+                    "middle",
+                    context.getAccessibleChild(index).getAccessibleContext().getAccessibleName());
+            int selected = rows.getSelectedAccessibleRows()[0];
+            assertTrue(rows.isAccessibleRowSelected(selected));
+            assertEquals(
+                    "latest",
+                    rows.getAccessibleAt(selected, 0).getAccessibleContext().getAccessibleName());
+            assertEquals(
+                    "latest",
+                    context.getAccessibleSelection()
+                            .getAccessibleSelection(0)
+                            .getAccessibleContext()
+                            .getAccessibleName());
+            table.scrollRectToVisible(table.getCellRect(49999, 0, true));
+            int last = rows.getAccessibleRowCount() - 1;
+            assertEquals(
+                    "latest",
+                    rows.getAccessibleAt(last, 0).getAccessibleContext().getAccessibleName());
+            assertNull(rows.getAccessibleAt(last + 1, 0));
+            assertEquals(50000, table.getRowCount());
+            model.setRowCount(0);
+            assertEquals(0, context.getAccessibleChildrenCount());
+            assertNull(context.getAccessibleChild(0));
         });
     }
 }
