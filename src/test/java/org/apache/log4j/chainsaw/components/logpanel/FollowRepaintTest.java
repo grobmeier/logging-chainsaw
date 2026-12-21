@@ -28,6 +28,8 @@ import java.awt.image.BufferedImage;
 import java.time.Instant;
 import java.util.List;
 import javax.swing.*;
+import org.apache.log4j.chainsaw.ChainsawCyclicBufferTableModel;
+import org.apache.log4j.chainsaw.RuleMediator;
 import org.apache.log4j.chainsaw.logevents.ChainsawLoggingEvent;
 import org.apache.log4j.chainsaw.logevents.ChainsawLoggingEventBuilder;
 import org.apache.log4j.chainsaw.logevents.Level;
@@ -161,6 +163,71 @@ public class FollowRepaintTest {
         }
     }
 
+    @Test
+    public void followLooksUpTimeGapsOnlyOnDemand() throws Exception {
+        assumeFalse(GraphicsEnvironment.isHeadless());
+        var original = System.getProperty("user.home");
+        System.setProperty("user.home", home.getRoot().getAbsolutePath());
+        try {
+            var file = home.newFile("gaps.log");
+            var settings = new SettingsManager();
+            settings.getGlobalConfiguration().setProperty("cyclicBufferSize", 4);
+            SwingUtilities.invokeAndWait(() -> {
+                ui = new LogUI(settings);
+                ui.activateViewer();
+                ui.openLogFile(file, true);
+            });
+            drain();
+            SwingUtilities.invokeAndWait(() -> {
+                panel = ui.getCurrentLogPanel();
+                settings.getTabSettings(panel.getIdentifier())
+                        .setProperty(LogPanelPreferenceModel.THUMBNAIL_BAR_TOOL_TIPS_VISIBLE, true);
+                table = visible(panel, JTable.class);
+                var strip = gapStrip(panel);
+                assertNotNull(strip);
+                var pane = SwingUtilities.getAncestorOfClass(JScrollPane.class, table);
+                int y = pane.getHeight() / 2;
+                assertNull(strip.getEventWrapperAtPosition(y));
+                panel.receiveChainsawEventBatch(
+                        List.of(event("a", 1000), event("b", 2000), event("c", 2999), event("d", 4000)));
+                assertTrue("Follow must not build gap marks", strip.primaryList.isEmpty());
+                assertEquals("earlier gap wins a tie", 1, strip.getEventWrapperAtPosition(y).rowNum);
+                strip.dispatchEvent(new MouseEvent(strip, MouseEvent.MOUSE_MOVED, 0, 0, 1, y, 0, false));
+                assertNotNull(strip.getToolTipText());
+                strip.dispatchEvent(new MouseEvent(strip, MouseEvent.MOUSE_CLICKED, 0, 0, 1, y, 1, false));
+                assertEquals(1, table.getSelectedRow());
+
+                panel.receiveChainsawEventBatch(List.of(event("e", 4001), event("f", 4002)));
+                assertEquals(4, table.getRowCount());
+                assertNull(strip.getToolTipText());
+                assertEquals(
+                        "d",
+                        strip.getEventWrapperAtPosition(y).loggingEventWrapper.getLoggingEvent().m_message);
+                var model = (ChainsawCyclicBufferTableModel) table.getModel();
+                model.sortColumn(model.findColumn("MESSAGE"), false);
+                assertNull(strip.getEventWrapperAtPosition(y));
+                model.sortColumn(model.findColumn("MESSAGE"), true);
+                assertEquals(1, strip.getEventWrapperAtPosition(y).rowNum);
+                model.setRuleMediator(new RuleMediator(true));
+                assertEquals(0, table.getRowCount());
+                assertNull(strip.getEventWrapperAtPosition(y));
+                model.setRuleMediator(null);
+                assertNotNull(strip.getEventWrapperAtPosition(y));
+                panel.clearEvents();
+                assertNull(strip.getEventWrapperAtPosition(y));
+                assertNull(strip.getToolTipText());
+            });
+        } finally {
+            SwingUtilities.invokeAndWait(() -> {
+                if (ui != null) {
+                    ui.getSources().forEach(session -> session.shutdown());
+                    ui.dispose();
+                }
+            });
+            System.setProperty("user.home", original);
+        }
+    }
+
     private static class CountingColor extends Color {
         int outlines;
 
@@ -244,6 +311,19 @@ public class FollowRepaintTest {
         }
     }
 
+    private LogPanel.AbstractEventMatchThumbnail gapStrip(Container parent) {
+        for (Component child : parent.getComponents()) {
+            if (child instanceof LogPanel.AbstractEventMatchThumbnail strip
+                    && strip.isShowing()
+                    && strip.getLocationOnScreen().x < table.getLocationOnScreen().x) return strip;
+            if (child instanceof Container container) {
+                var match = gapStrip(container);
+                if (match != null) return match;
+            }
+        }
+        return null;
+    }
+
     private static LogPanel.AbstractEventMatchThumbnail overview(Container parent) {
         for (Component child : parent.getComponents()) {
             if (child instanceof LogPanel.AbstractEventMatchThumbnail strip
@@ -274,10 +354,14 @@ public class FollowRepaintTest {
     }
 
     private static ChainsawLoggingEvent event(String message) {
+        return event(message, 1000);
+    }
+
+    private static ChainsawLoggingEvent event(String message, long timestamp) {
         return new ChainsawLoggingEventBuilder()
                 .setLogger("test")
                 .setLevel(Level.INFO)
-                .setTimestamp(Instant.ofEpochMilli(1000))
+                .setTimestamp(Instant.ofEpochMilli(timestamp))
                 .setMessage(message)
                 .create();
     }
