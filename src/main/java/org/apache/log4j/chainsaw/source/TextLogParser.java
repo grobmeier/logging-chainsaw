@@ -71,7 +71,7 @@ final class TextLogParser {
     }
 
     void accept(byte[] bytes, int start, int end, List<ChainsawLoggingEvent> output) {
-        if (layout == null) {
+        if (layout == null || layout.paths != null) {
             int first = start;
             while (first < end && (bytes[first] == ' ' || bytes[first] == '\t' || bytes[first] == '\r')) first++;
             if (first < end && bytes[first] == '{') {
@@ -115,7 +115,8 @@ final class TextLogParser {
             finish(output);
             return;
         }
-        if (layout == null && line.stripLeading().startsWith("{")) {
+        if ((layout != null && layout.paths != null)
+                || (layout == null && line.stripLeading().startsWith("{"))) {
             acceptJson(line.getBytes(StandardCharsets.UTF_8), output);
             return;
         }
@@ -166,12 +167,13 @@ final class TextLogParser {
 
     ChainsawLoggingEvent jsonEntry(byte[] line) {
         try {
+            if (layout != null && layout.paths != null) return log4jEntry(JsonLogReader.read(line, layout.paths), line);
             Map<?, ?> fields = JsonLogReader.read(line);
             if (fields.containsKey("__REALTIME_TIMESTAMP")) {
                 long micros = Long.parseLong(String.valueOf(fields.get("__REALTIME_TIMESTAMP")));
                 return journalEntry(fields, micros);
             }
-            return fields.containsKey("@timestamp") ? ecsEntry(fields) : log4jEntry(fields);
+            return fields.containsKey("@timestamp") ? ecsEntry(fields, line) : log4jEntry(fields, line);
         } catch (RuntimeException invalid) {
             // Keep the original line when parsing or field conversion fails.
             return null;
@@ -188,7 +190,7 @@ final class TextLogParser {
         return (String) value;
     }
 
-    private static ChainsawLoggingEvent ecsEntry(Map<?, ?> fields) {
+    private static ChainsawLoggingEvent ecsEntry(Map<?, ?> fields, byte[] line) {
         String logger = ecsField(fields, "log.logger");
         String severity = ecsField(fields, "log.level");
         String message = (String) fields.get("message");
@@ -200,7 +202,8 @@ final class TextLogParser {
                 .setLevelFromString(severity.toUpperCase(Locale.ROOT))
                 .setLogger(logger)
                 .setThreadName(ecsField(fields, "process.thread.name"))
-                .setMessage(message);
+                .setMessage(message)
+                .setOriginalJson(line);
         for (String key : List.of("trace.id", "span.id", "transaction.id")) {
             String value = ecsField(fields, key);
             if (value != null) builder.addMDCEntry(key, value);
@@ -212,12 +215,14 @@ final class TextLogParser {
         return event;
     }
 
-    private static ChainsawLoggingEvent log4jEntry(Map<?, ?> fields) {
+    private static ChainsawLoggingEvent log4jEntry(Map<?, ?> fields, byte[] line) {
         if (!(fields.get("message") instanceof String)
                 || !(fields.get("loggerName") instanceof String)
                 || !(fields.get("level") instanceof String)) return null;
         Instant timestamp;
-        if (fields.get("instant") instanceof Map<?, ?> instant) {
+        if (fields.get("time") instanceof String iso) timestamp = Instant.parse(iso);
+        else if (fields.get("time") instanceof Number millis) timestamp = Instant.ofEpochMilli(millis.longValue());
+        else if (fields.get("instant") instanceof Map<?, ?> instant) {
             long seconds = Long.parseLong(String.valueOf(instant.get("epochSecond")));
             int nanos = Integer.parseInt(String.valueOf(instant.get("nanoOfSecond")));
             if (nanos < 0 || nanos >= 1000000000) return null;
@@ -225,12 +230,15 @@ final class TextLogParser {
         } else {
             timestamp = Instant.ofEpochMilli(Long.parseLong(String.valueOf(fields.get("timeMillis"))));
         }
+        String message = (String) fields.get("message");
+        if (fields.get("thrown") instanceof String stack && !stack.isBlank()) message += "\n" + stack;
         var builder = new ChainsawLoggingEventBuilder()
                 .setTimestamp(timestamp)
-                .setLevelFromString((String) fields.get("level"))
+                .setLevelFromString(((String) fields.get("level")).toUpperCase(Locale.ROOT))
                 .setLogger((String) fields.get("loggerName"))
                 .setThreadName((String) fields.get("thread"))
-                .setMessage((String) fields.get("message"));
+                .setMessage(message)
+                .setOriginalJson(line);
         if (fields.get("contextMap") != null) {
             Map<?, ?> context = (Map<?, ?>) fields.get("contextMap");
             for (var entry : context.entrySet()) {

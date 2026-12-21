@@ -27,11 +27,13 @@ import org.apache.log4j.chainsaw.logevents.Level;
 public final class JavaLayout {
     public enum Dialect {
         LOG4J2,
-        LOGBACK
+        LOGBACK,
+        JSON
     }
 
     private final List<Field> fields = new ArrayList<>();
     private final String prefix;
+    final JsonPaths paths;
 
     private static final class Field {
         final String name;
@@ -66,6 +68,11 @@ public final class JavaLayout {
 
     private JavaLayout(Dialect dialect, String pattern) {
         if (pattern.length() > 1024) throw new IllegalArgumentException("Use at most 1024 characters.");
+        paths = dialect == Dialect.JSON ? JsonPaths.compile(pattern) : null;
+        if (paths != null) {
+            prefix = "";
+            return;
+        }
         int start = nextConverter(pattern, 0);
         if (start < 0) throw new IllegalArgumentException("Enter a layout with converters.");
         prefix = pattern.substring(0, start).replace("%%", "%");
@@ -153,14 +160,23 @@ public final class JavaLayout {
 
     /** Use the same structured reader as automatic detection for a single JSON record. */
     public static String previewJson(String line) {
+        return previewJson(line, null);
+    }
+
+    private static String previewJson(String line, JavaLayout layout) {
         if (!line.stripLeading().startsWith("{")) return null;
-        var event = new TextLogParser("preview").jsonEntry(line.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        var event =
+                new TextLogParser("preview", layout).jsonEntry(line.getBytes(java.nio.charset.StandardCharsets.UTF_8));
         if (event == null) return null;
-        return event.m_timestamp + "  " + event.m_level + "  " + event.m_logger + "  " + event.getMessageBody();
+        return event.m_timestamp + "  " + event.m_level + "  " + event.m_logger
+                + (event.m_threadName == null ? "" : "  [" + event.m_threadName + "]")
+                + (event.m_mdc == null ? "" : "  " + event.m_mdc)
+                + "  " + event.getMessageBody();
     }
 
     /** Return the fields of a matched header, or null for a raw line. */
     public String preview(String line) {
+        if (paths != null) return previewJson(line, this);
         TextLogParser.Header header = match(line);
         if (header == null) return null;
         var event = header.builder().setMessage(line, header.bodyOffset()).create();
