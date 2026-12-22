@@ -25,7 +25,7 @@ import org.apache.log4j.rule.Rule;
 
 /** Source panels forward accepted batches on the same Swing thread that takes the history snapshot. */
 final class ExpressionTabs implements ChainsawEventBatchListener {
-    private final List<ChainsawEventBatchListener> tabs = new ArrayList<>();
+    private final List<Subscription> tabs = new ArrayList<>();
 
     void add(Rule rule, ChainsawEventBatchListener tab) {
         add(rule, tab, List.of());
@@ -40,11 +40,21 @@ final class ExpressionTabs implements ChainsawEventBatchListener {
         }
     }
 
+    void showAll(ChainsawEventBatchListener tab, List<ChainsawLoggingEvent> history) {
+        tabs.removeIf(subscription -> {
+            if (subscription.tab != tab) return false;
+            subscription.cancelled = true;
+            return true;
+        });
+        add(null, tab, history);
+    }
+
     private static final class Subscription implements ChainsawEventBatchListener {
         private final Rule rule;
         private final ChainsawEventBatchListener tab;
         private List<ChainsawLoggingEvent> history;
         private int index;
+        private boolean cancelled;
         private final List<ChainsawLoggingEvent> pending = new ArrayList<>();
         private final List<ChainsawLoggingEvent> live = new ArrayList<>();
 
@@ -55,10 +65,11 @@ final class ExpressionTabs implements ChainsawEventBatchListener {
 
         // Keep rule evaluation on the event thread, but let input and paints run between slices.
         private void scan() {
+            if (cancelled) return;
             long start = System.nanoTime();
             do {
                 ChainsawLoggingEvent event = history.get(index++);
-                if (rule.evaluate(event, null)) {
+                if (rule == null || rule.evaluate(event, null)) {
                     pending.add(event);
                 }
             } while (index < history.size() && pending.size() < 512 && System.nanoTime() - start < 6000000L);
@@ -82,7 +93,7 @@ final class ExpressionTabs implements ChainsawEventBatchListener {
         public void receiveChainsawEventBatch(List<ChainsawLoggingEvent> events) {
             List<ChainsawLoggingEvent> matches = history == null ? new ArrayList<>() : live;
             for (ChainsawLoggingEvent event : events) {
-                if (rule.evaluate(event, null)) {
+                if (rule == null || rule.evaluate(event, null)) {
                     matches.add(event);
                 }
             }
