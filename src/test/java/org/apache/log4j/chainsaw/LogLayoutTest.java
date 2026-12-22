@@ -90,16 +90,23 @@ public class LogLayoutTest {
                 ui.dispose();
             });
             SwingUtilities.invokeAndWait(() -> {
-                ui = new LogUI(new SettingsManager());
+                var restored = new SettingsManager();
+                assertEquals(savedHeight[0], restored.getTabSettings(file.getName()).getInt("logpanel.detailHeight"));
+                ui = new LogUI(restored);
                 ui.activateViewer();
                 ui.openLogFile(file, false);
             });
             SwingUtilities.invokeAndWait(() -> {
                 var sidebar = split(ui.getCurrentLogPanel());
                 var detail = (JSplitPane) sidebar.getRightComponent();
+                // Start from a known orientation regardless of the initial desktop size.
+                sidebar.setSize(1920, 900);
+                sidebar.validate();
+                assertEquals(JSplitPane.HORIZONTAL_SPLIT, detail.getOrientation());
                 sidebar.setSize(1500, 900);
                 sidebar.validate();
                 assertEquals(211, sidebar.getDividerLocation());
+                assertEquals(JSplitPane.VERTICAL_SPLIT, detail.getOrientation());
                 assertEquals(savedHeight[0], detail.getBottomComponent().getHeight());
             });
         } finally {
