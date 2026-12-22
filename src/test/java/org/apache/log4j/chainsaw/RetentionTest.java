@@ -22,12 +22,52 @@ import java.time.Instant;
 import java.util.Arrays;
 import javax.swing.SwingUtilities;
 import org.apache.log4j.chainsaw.color.RuleColorizer;
+import org.apache.log4j.chainsaw.logevents.ChainsawLoggingEvent.TimeOrigin;
 import org.apache.log4j.chainsaw.logevents.ChainsawLoggingEventBuilder;
 import org.apache.log4j.chainsaw.logevents.Level;
 import org.apache.log4j.rule.ExpressionRule;
 import org.junit.Test;
 
 public class RetentionTest {
+    @Test
+    public void requestTimelineMergesTiesAndLateArrivalsRepeatably() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            for (boolean reverse : new boolean[] {true, false}) {
+                var model = new ChainsawCyclicBufferTableModel(10, new RuleColorizer(), "request");
+                model.enableTimeline();
+                var api = timed("api", "start", 2);
+                var orders = timed("orders", "accepted", 2);
+                model.addRows(reverse ? java.util.List.of(orders, api) : java.util.List.of(api, orders));
+                model.addRows(java.util.List.of(timed("payments", "unknown", 0), timed("orders", "packed", 2)));
+                model.sort();
+                model.isAddRow(timed("api", "late", 1));
+                model.sort();
+                assertEquals(
+                        java.util.List.of("late", "start", "accepted", "packed", "unknown"),
+                        model.getFilteredEvents().stream()
+                                .map(row -> row.getLoggingEvent().m_message)
+                                .toList());
+                model.sortColumn(ChainsawColumns.INDEX_MESSAGE_COL_NAME - 1, false);
+                model.sortColumn(ChainsawColumns.INDEX_TIMESTAMP_COL_NAME - 1, true);
+                assertEquals("accepted", model.getRow(2).getLoggingEvent().m_message);
+                assertEquals("packed", model.getRow(3).getLoggingEvent().m_message);
+                assertEquals(2, model.getRowIndex(new LoggingEventWrapper(orders)));
+            }
+        });
+    }
+
+    private static LoggingEventWrapper timed(String service, String message, int nanos) {
+        var event = new ChainsawLoggingEventBuilder()
+                .setTimestamp(Instant.EPOCH.plusNanos(nanos), nanos == 0 ? TimeOrigin.RECEIVED : TimeOrigin.RECORDED)
+                .setLogger("app")
+                .setLevel(Level.INFO)
+                .setMessage(message)
+                .create();
+        event.setProperty("SERVICE", service);
+        event.setProperty("SOURCE", service + " #1");
+        return new LoggingEventWrapper(event);
+    }
+
     @Test
     public void promotesContextWithoutOverwritingColumnsOrLosingEmptyValues() throws Exception {
         SwingUtilities.invokeAndWait(() -> {

@@ -350,6 +350,84 @@ public class FindRefineTest {
         }
     }
 
+    @Test
+    public void followsARequestAcrossThreeServicesAndClearsIt() throws Exception {
+        assumeFalse(GraphicsEnvironment.isHeadless());
+        String original = System.getProperty("user.home");
+        System.setProperty("user.home", home.getRoot().getAbsolutePath());
+        try {
+            var files = List.of(home.newFile("payments.log"), home.newFile("api.log"), home.newFile("orders.log"));
+            SwingUtilities.invokeAndWait(() -> {
+                ui = new LogUI(new SettingsManager());
+                ui.activateViewer();
+            });
+            var sources = new ArrayList<LogPanel>();
+            for (var file : files) {
+                SwingUtilities.invokeAndWait(() -> ui.openLogFile(file, false));
+                await(() -> ui.getCurrentLogPanel() != null
+                        && ui.getCurrentLogPanel().getIdentifier().equals(file.getName()));
+                SwingUtilities.invokeAndWait(() -> {
+                    var tab = ui.getCurrentLogPanel();
+                    sources.add(tab);
+                    if (!tab.isDetailVisible()) tab.toggleDetailVisible();
+                    if (tab.isScrollToBottom()) tab.toggleScrollToBottom();
+                    String service = file.getName().split("[.]")[0];
+                    tab.receiveChainsawEventBatch(List.of(
+                            request(service, service.equals("payments") ? 3 : 2, "001"), request(service, 4, "1")));
+                    visible(tab, JTable.class).setRowSelectionInterval(0, 0);
+                });
+            }
+            await(() -> control(sources.getLast(), JButton.class, "Trace request") != null
+                    && control(sources.getLast(), JButton.class, "Trace request")
+                            .isEnabled());
+            SwingUtilities.invokeAndWait(() ->
+                    control(sources.getLast(), JButton.class, "Trace request").doClick(0));
+            await(() -> ui.getCurrentLogPanel() != null
+                    && !sources.contains(ui.getCurrentLogPanel())
+                    && ui.getCurrentLogPanel().getFilteredEvents().size() == 3);
+            SwingUtilities.invokeAndWait(() -> {
+                panel = ui.getCurrentLogPanel();
+                sources.getFirst()
+                        .receiveChainsawEventBatch(
+                                List.of(request("payments", 1, "001"), request("payments", 0, "001")));
+            });
+            await(() -> panel.getFilteredEvents().size() == 5);
+            SwingUtilities.invokeAndWait(() -> {
+                assertEquals(
+                        List.of("payments1", "api2", "orders2", "payments3", "payments0"),
+                        panel.getFilteredEvents().stream()
+                                .map(row -> row.getLoggingEvent().m_message)
+                                .toList());
+                JTable table = visible(panel, JTable.class);
+                int col = table.convertColumnIndexToView(0);
+                assertTrue(((JLabel) table.prepareRenderer(table.getCellRenderer(4, col), 4, col))
+                        .getText()
+                        .contains("No time"));
+                control(panel, JButton.class, "Clear request").doClick(0);
+            });
+            await(() -> panel.getFilteredEvents().size() == 8);
+        } finally {
+            SwingUtilities.invokeAndWait(() -> {
+                if (ui != null) {
+                    ui.getSources().forEach(session -> session.shutdown());
+                    ui.dispose();
+                }
+            });
+            System.setProperty("user.home", original);
+        }
+    }
+
+    private static ChainsawLoggingEvent request(String service, int time, String id) {
+        var row = new ChainsawLoggingEventBuilder()
+                .copyFromEvent(event(service + time))
+                .setTimestamp(time == 0 ? null : Instant.ofEpochSecond(time))
+                .addMDCEntry("trace.id", id)
+                .create();
+        row.setProperty("SERVICE", service);
+        row.setProperty("SOURCE", service + ".log");
+        return row;
+    }
+
     private static <T> T visible(Container parent, Class<T> type) {
         for (Component child : parent.getComponents()) {
             if (child.isShowing() && type.isInstance(child)) return type.cast(child);

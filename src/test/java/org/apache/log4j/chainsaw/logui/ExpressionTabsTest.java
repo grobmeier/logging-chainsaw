@@ -32,6 +32,23 @@ import org.junit.Test;
 
 public class ExpressionTabsTest {
     @Test
+    public void clearingARequestDuringHistoryDoesNotDuplicateLiveEvents() throws Exception {
+        var tabs = new ExpressionTabs();
+        var rows = new ArrayList<ChainsawLoggingEvent>();
+        var first = event("WARN");
+        var second = event("INFO");
+        var live = event("ERROR");
+        org.apache.log4j.chainsaw.ChainsawEventBatchListener tab = rows::addAll;
+        SwingUtilities.invokeAndWait(() -> {
+            tabs.add(ExpressionRule.getRule("LEVEL >= WARN"), tab, List.of(first, second));
+            tabs.showAll(tab, List.of(first, second));
+            tabs.receiveChainsawEventBatch(List.of(live));
+        });
+        SwingUtilities.invokeAndWait(() -> {});
+        assertEquals(List.of(first, second, live), rows);
+    }
+
+    @Test
     public void exactContextAcrossSourcesTreatsPunctuationLiterally() throws Exception {
         var tabs = new ExpressionTabs();
         var rows = new ArrayList<ChainsawLoggingEvent>();
