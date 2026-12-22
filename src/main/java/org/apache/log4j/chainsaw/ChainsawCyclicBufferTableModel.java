@@ -353,9 +353,39 @@ public class ChainsawCyclicBufferTableModel extends AbstractTableModel
         }
     }
 
+    private boolean timeline;
+    private long nextArrival;
+
+    boolean isTimeline() {
+        return timeline;
+    }
+
+    public void enableTimeline() {
+        timeline = true;
+        sortColumn(ChainsawColumns.INDEX_TIMESTAMP_COL_NAME - 1, true);
+    }
+
+    private static int compareTime(LoggingEventWrapper left, LoggingEventWrapper right) {
+        var a = left.getLoggingEvent();
+        var b = right.getLoggingEvent();
+        boolean missing = a.timeOrigin == ChainsawLoggingEvent.TimeOrigin.RECEIVED;
+        int order = Boolean.compare(missing, b.timeOrigin == ChainsawLoggingEvent.TimeOrigin.RECEIVED);
+        if (order == 0 && !missing) order = a.m_timestamp.compareTo(b.m_timestamp);
+        if (order == 0)
+            order = Objects.toString(a.getProperty("SERVICE"), "")
+                    .compareTo(Objects.toString(b.getProperty("SERVICE"), ""));
+        if (order == 0)
+            order = Objects.toString(a.getProperty("SOURCE"), "")
+                    .compareTo(Objects.toString(b.getProperty("SOURCE"), ""));
+        return order == 0 ? Long.compare(left.timelineArrival, right.timelineArrival) : order;
+    }
+
     private void sortVisibleRows() {
         ContextField field = contextColumns.get(currentSortColumn);
-        if (field == null) {
+        if (timeline && currentSortColumn == ChainsawColumns.INDEX_TIMESTAMP_COL_NAME - 1) {
+            java.util.Comparator<LoggingEventWrapper> order = ChainsawCyclicBufferTableModel::compareTime;
+            filteredList.sort(currentSortAscending ? order : order.reversed());
+        } else if (field == null) {
             filteredList.sort(
                     new ColumnComparator(getColumnName(currentSortColumn), currentSortColumn, currentSortAscending));
         } else {
@@ -430,6 +460,12 @@ public class ChainsawCyclicBufferTableModel extends AbstractTableModel
     @Override
     public int getRowIndex(LoggingEventWrapper loggingEventWrapper) {
         synchronized (mutex) {
+            if (timeline && loggingEventWrapper != null) {
+                // Source-local IDs collide. The main and Find views share the event, not its wrapper.
+                for (int i = 0; i < filteredList.size(); i++)
+                    if (filteredList.get(i).getLoggingEvent() == loggingEventWrapper.getLoggingEvent()) return i;
+                return -1;
+            }
             return filteredList.indexOf(loggingEventWrapper);
         }
     }
@@ -684,6 +720,7 @@ public class ChainsawCyclicBufferTableModel extends AbstractTableModel
             oversizedCount++;
             return false;
         }
+        if (timeline) loggingEventWrapper.timelineArrival = ++nextArrival;
         Object id = loggingEventWrapper.getLoggingEvent().getProperty(Constants.LOG4J_ID_KEY);
 
         // only set the property if it doesn't already exist

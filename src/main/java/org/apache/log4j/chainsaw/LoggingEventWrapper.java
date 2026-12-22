@@ -50,6 +50,7 @@ public class LoggingEventWrapper {
     private LoggingEventWrapper syncWrapper;
     private boolean displayed;
     private long retainedBytes;
+    long timelineArrival;
 
     long retainedBytes() {
         return retainedBytes;

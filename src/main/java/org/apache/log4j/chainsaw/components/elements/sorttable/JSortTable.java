@@ -320,6 +320,12 @@ public class JSortTable extends JTable implements MouseListener {
         header.addMouseListener(this);
     }
 
+    public void markTimeOrder() {
+        sortedColumn = ChainsawConstants.TIMESTAMP_COL_NAME;
+        sortedColumnAscending = true;
+        updateSortedColumn();
+    }
+
     public int getSortedColumnIndex() {
         return sortedColumnIndex;
     }

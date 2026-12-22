@@ -165,6 +165,15 @@ public class TableColorizingRenderer extends DefaultTableCellRenderer {
         LoggingEventWrapper loggingEventWrapper = container.getRow(row);
         value = formatField(value, loggingEventWrapper);
         TableColumn tableColumn = table.getColumnModel().getColumn(col);
+        if (tableColumn.getModelIndex() == ChainsawColumns.INDEX_TIMESTAMP_COL_NAME - 1
+                && container instanceof ChainsawCyclicBufferTableModel model
+                && model.isTimeline()
+                && loggingEventWrapper != null) {
+            value = switch (loggingEventWrapper.getLoggingEvent().timeOrigin) {
+                case RECEIVED -> "No time";
+                case LOCAL -> "~ " + value;
+                case RECORDED -> value;};
+        }
         int width = tableColumn.getWidth();
         JLabel label = (JLabel) super.getTableCellRendererComponent(table, value, isSelected, hasFocus, row, col);
         // chainsawcolumns uses one-based indexing
