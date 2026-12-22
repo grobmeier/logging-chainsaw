@@ -71,6 +71,9 @@ public class EventDetailTest {
         String summary = layout.format(rows.get(0));
         assertTrue(summary.contains("java.net.SocketException: closed"));
         assertFalse(summary.contains("suppressed cause"));
+        assertTrue(summary.contains("Root cause"));
+        assertTrue(summary.indexOf("java.net.SocketException: closed")
+                < summary.indexOf("java.lang.IllegalStateException: failure"));
     }
 
     @Test

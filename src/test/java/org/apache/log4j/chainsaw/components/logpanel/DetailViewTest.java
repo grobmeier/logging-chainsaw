@@ -55,8 +55,19 @@ public class DetailViewTest {
             view.showEvent(builder.setMessage(raw + "\nCaused by: java.io.IOException: inner", 12)
                     .create());
             button(toolbar, "Stack trace").doClick(0);
-            assertTrue(view.causeLabel().isVisible());
-            assertTrue(view.causeLabel().getText().contains("inner"));
+            assertTrue(view.causeButton().isVisible());
+            assertTrue(view.causeButton().getText().contains("inner"));
+            button(view.traceControls(), "Fold frames").doClick(0);
+            view.causeButton().doClick(0);
+            assertEquals("java.io.IOException: inner", pane.getSelectedText());
+            button(toolbar, "Copy trace").doClick(0);
+            assertEquals(trace + "\nCaused by: java.io.IOException: inner", copied.get());
+            view.showEvent(builder.setMessage(raw + "\nCaused by: java.io.IOException: " + "x".repeat(500), 12)
+                    .create());
+            button(toolbar, "Stack trace").doClick(0);
+            assertTrue(
+                    "Long failures must not push the event table out of view",
+                    view.causeButton().getMinimumSize().width <= 240);
             view.showEvent(failure);
             button(toolbar, "Original").doClick(0);
             assertEquals(raw, pane.getText());

@@ -159,6 +159,52 @@ public class LoggerSidebarTest {
         });
     }
 
+    @Test
+    public void findsCollapsedLoggersWithoutApplyingFilters() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            var tree = find(sidebar, JTree.class, "Loggers");
+            var search = find(sidebar, JTextField.class, "Find logger");
+            assertNotNull("Find logger", search);
+            assertTrue(tree.getRowHeight() >= 24);
+            tree.clearSelection();
+            tree.collapseRow(0);
+            panel.setRefineFocusText("LEVEL >= INFO");
+            var services = find(sidebar, JComboBox.class, "Service");
+            services.setSelectedItem("orders");
+            search.setText("APP");
+            search.postActionEvent();
+            assertEquals("app", tree.getLastSelectedPathComponent().toString());
+            search.postActionEvent();
+            assertEquals(
+                    "other",
+                    tree.getSelectionPath()
+                            .getParentPath()
+                            .getLastPathComponent()
+                            .toString());
+            search.postActionEvent();
+            assertEquals(2, tree.getSelectionPath().getPathCount());
+            search.setText("app.db");
+            search.postActionEvent();
+            var hit = tree.getSelectionPath();
+            assertEquals("db", hit.getLastPathComponent().toString());
+            assertTrue(tree.isVisible(hit));
+            var selected = find(sidebar, JTextField.class, "Selected logger");
+            assertNotNull("Copyable logger path", selected);
+            assertFalse(selected.isEditable());
+            assertEquals("app.db", selected.getText());
+            search.setText("absent");
+            search.postActionEvent();
+            assertEquals(hit, tree.getSelectionPath());
+            assertTrue(search.getToolTipText().contains("No match"));
+            search.setText("");
+            assertNull(search.getClientProperty("JComponent.outline"));
+            assertEquals("app.db", selected.getText());
+            assertEquals("orders", services.getSelectedItem());
+            assertEquals("LEVEL >= INFO", panel.getRefineFocusText());
+            assertEquals(2, panel.getFilteredEvents().size());
+        });
+    }
+
     private static ChainsawLoggingEvent event(String logger, String service) {
         var row = new ChainsawLoggingEventBuilder()
                 .setLogger(logger)
