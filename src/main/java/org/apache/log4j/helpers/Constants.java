@@ -99,7 +99,7 @@ public interface Constants {
     /**
      * SimpleTimePattern for ABSOLUTE.
      */
-    String SIMPLE_TIME_PATTERN = "HH:mm:ss";
+    String SIMPLE_TIME_PATTERN = "HH:mm:ss.SSS";
 
     /**
      * DATE string literal.
