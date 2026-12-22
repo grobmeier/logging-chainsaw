@@ -86,7 +86,29 @@ public class ChainsawToolBarAndMenus implements ChangeListener {
     public ChainsawToolBarAndMenus(final LogUI logui, ApplicationPreferenceModel applicationPreferenceModel) {
         this.logui = logui;
         this.applicationPreferenceModel = applicationPreferenceModel;
-        toolbar = new JToolBar(SwingConstants.HORIZONTAL);
+        toolbar = new JToolBar(SwingConstants.HORIZONTAL) {
+            private boolean wide;
+
+            @Override
+            public void doLayout() {
+                boolean showLabels = getWidth() >= 900;
+                if (wide != showLabels) {
+                    wide = showLabels;
+                    updateLabels();
+                    if (getLayout() instanceof LayoutManager2 layout) layout.invalidateLayout(this);
+                }
+                super.doLayout();
+            }
+
+            private void updateLabels() {
+                fileOpenButton.setText(wide ? "Open" : null);
+                stopButton.setText(wide ? "Stop" : null);
+                pauseButton.setText(wide ? pauseCaption() : null);
+                detailPaneButton.setText(wide ? "Details" : null);
+                logTreePaneButton.setText(wide ? "Loggers" : null);
+                scrollToBottomButton.setText(wide ? "Latest" : null);
+            }
+        };
         menuBar = new JMenuBar();
         bookmarks = new JournalBookmarksMenu(logui);
         fileMenu = new FileMenu(logui, bookmarks::openDockerLogs);
@@ -587,9 +609,16 @@ public class ChainsawToolBarAndMenus implements ChangeListener {
         return action;
     }
 
+    private final JButton fileOpenButton = new JButton();
+    private final JButton stopButton = new JButton();
+
+    private String pauseCaption() {
+        return pauseButton.isSelected() ? "Resume" : "Pause";
+    }
+
     private void createToolbar() {
-        JButton fileOpenButton = new JButton(fileMenu.getLog4JFileOpenAction());
-        JButton stopButton = new JButton(fileMenu.getStopAction());
+        fileOpenButton.setAction(fileMenu.getLog4JFileOpenAction());
+        stopButton.setAction(fileMenu.getStopAction());
         ToolbarIcon.OPEN.install(fileOpenButton);
         ToolbarIcon.STOP.install(stopButton);
         toolbar.add(fileOpenButton);
@@ -641,13 +670,20 @@ public class ChainsawToolBarAndMenus implements ChangeListener {
         ToolbarIcon.TREE.install(logTreePaneButton);
         ToolbarIcon.BOTTOM.install(scrollToBottomButton);
         ToolbarIcon.PREFERENCES.install(prefsButton);
-        toolbar.add(undockButton);
+        pauseButton.addItemListener(e -> {
+            if (pauseButton.getText() != null) pauseButton.setText(pauseCaption());
+            pauseButton
+                    .getAccessibleContext()
+                    .setAccessibleName(pauseButton.isSelected() ? "Resume incoming events" : "Pause incoming events");
+        });
         toolbar.add(pauseButton);
         toolbar.add(toggleCyclicButton);
         toolbar.addSeparator();
         toolbar.add(detailPaneButton);
         toolbar.add(logTreePaneButton);
         toolbar.add(scrollToBottomButton);
+        toolbar.addSeparator();
+        toolbar.add(undockButton);
         toolbar.add(prefsButton);
         toolbar.addSeparator();
 
@@ -711,6 +747,7 @@ public class ChainsawToolBarAndMenus implements ChangeListener {
             activateLogPanelActions = false;
             activeTabMenu.setEnabled(false);
             toggleWelcomeVisibleAction.setEnabled(true);
+            pauseButton.setSelected(false);
             detailPaneButton.setSelected(false);
             toggleCyclicButton.setSelected(false);
         } else {
