@@ -2974,40 +2974,27 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
             rowAdded |= tableModel.getRowCount() != startingRow;
             searchRowAdded |= searchModel.getRowCount() != startingSearchRow;
             if (rowAdded) {
-                tableModel.fireTableEvent(startingRow, startingRow + addedRowCount, addedRowCount);
+                // A rolling update can put a different event at the old index before selection moves.
+                detailPaneUpdater.restoringSelection = !isScrollToBottom() && selectedEvent != null;
+                try {
+                    tableModel.fireTableEvent(startingRow, startingRow + addedRowCount, addedRowCount);
+                    if (tableModel.isSortEnabled()) tableModel.sort();
+                    if (detailPaneUpdater.restoringSelection) {
+                        int newIndex = tableModel.getRowIndex(selectedEvent);
+                        if (newIndex >= 0) table.setRowSelectionInterval(newIndex, newIndex);
+                        else table.clearSelection();
+                    }
+                } finally {
+                    detailPaneUpdater.restoringSelection = false;
+                }
+                detailPaneUpdater.setSelectedRow(table.getSelectedRow());
             }
             if (searchRowAdded) {
                 searchModel.fireTableEvent(
                         startingSearchRow, startingSearchRow + searchAddedRowCount, searchAddedRowCount);
+                if (searchModel.isSortEnabled()) searchModel.sort();
             }
-
-            // tell the model to notify the count listeners
             tableModel.notifyCountListeners();
-
-            if (rowAdded) {
-                if (tableModel.isSortEnabled()) {
-                    tableModel.sort();
-                }
-
-                // always update detail pane (since we may be using a cyclic buffer which is full)
-                detailPaneUpdater.setSelectedRow(table.getSelectedRow());
-            }
-
-            if (searchRowAdded) {
-                if (searchModel.isSortEnabled()) {
-                    searchModel.sort();
-                }
-            }
-
-            if (!isScrollToBottom() && selectedEvent != null) {
-                final int newIndex = tableModel.getRowIndex(selectedEvent);
-                if (newIndex >= 0) {
-                    // Don't scroll, just maintain selection...
-                    table.setRowSelectionInterval(newIndex, newIndex);
-                } else {
-                    table.clearSelection();
-                }
-            }
             if (batchListener != null) {
                 batchListener.receiveChainsawEventBatch(events);
             }
@@ -3194,7 +3181,7 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
         private int selectedRow = -1;
         int lastRow = -1;
 
-        private DetailPaneUpdater() {}
+        private boolean restoringSelection;
 
         /**
          * Update detail pane to display information about the LoggingEvent at index row
@@ -3219,6 +3206,7 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
          * Update detail pane
          */
         private void updateDetailPane(boolean force) {
+            if (restoringSelection) return;
             /*
              * Don't bother doing anything if it's not visible. Note: the isVisible() method on
              * Component is not really accurate here because when the button to toggle display of
