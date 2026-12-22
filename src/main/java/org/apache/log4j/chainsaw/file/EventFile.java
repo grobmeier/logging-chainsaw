@@ -88,6 +88,8 @@ final class EventFile {
             for (ChainsawLoggingEvent event : events) {
                 xml.writeStartElement("log4j:event");
                 xml.writeAttribute("timestamp", Long.toString(event.m_timestamp.toEpochMilli()));
+                if (event.timeOrigin != ChainsawLoggingEvent.TimeOrigin.RECORDED)
+                    xml.writeAttribute("chainsawTimeOrigin", event.timeOrigin.name());
                 xml.writeAttribute("nanoOfMilli", Integer.toString(event.m_timestamp.getNano() % 1000000));
                 String source = event.getProperty("SOURCE");
                 if (source != null) {

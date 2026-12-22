@@ -434,9 +434,14 @@ public class XMLDecoder implements Decoder {
                 timestamp = timestamp.plusNanos(Integer.parseInt(nanos.getNodeValue()));
             }
 
+            Node timeOrigin = eventNode.getAttributes().getNamedItem("chainsawTimeOrigin");
             builder.clear();
             builder.setLogger(logger)
-                    .setTimestamp(timestamp)
+                    .setTimestamp(
+                            timestamp,
+                            timeOrigin == null
+                                    ? ChainsawLoggingEvent.TimeOrigin.RECORDED
+                                    : ChainsawLoggingEvent.TimeOrigin.valueOf(timeOrigin.getNodeValue()))
                     .setLevelFromString(level)
                     .setMessage(message)
                     .setThreadName(threadName)
