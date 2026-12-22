@@ -173,6 +173,25 @@ and NDC. They contain the parsed message, not the original JSON, unmapped
 JSON fields, column selections or live filters. Snapshots can contain
 sensitive context values.
 
+## Trace a request across sources
+
+Select an event and click **Trace request** in the details toolbar. The button
+uses the first nonblank key in this order — `trace.id`, `traceId`, `trace_id`,
+`request.id`, `requestId`, `request_id`, `X-Request-ID`. The tooltip shows the key.
+For another key, use **Context… → Match across sources**. The tab matches
+the same key and exact value in retained events and incoming batches.
+
+The request tab starts in chronological order. Late events take their place
+by timestamp. Ties use service, source label and arrival order within the
+source. A `~` marks a date or time zone supplied by Chainsaw. **No time**
+means the source supplied no timestamp. These rows appear last in ascending
+order. XML and ZIP snapshots preserve these markers. Chainsaw does not
+correct differences between host clocks.
+
+Select **Clear request** to reload available history from all sources and
+continue with all incoming events. History limits and any separate Refine
+filter still apply. The original source tabs keep their own filters.
+
 ## Identify the source of an event
 
 Expression tabs show a **SOURCE** column. Use the displayed value in a filter,
