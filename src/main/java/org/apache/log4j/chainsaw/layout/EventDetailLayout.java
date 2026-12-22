@@ -194,6 +194,15 @@ public class EventDetailLayout {
         if (m_conversionPattern.contains("${throwable}")) {
             valuesMap.put("throwable", parts.trace);
         }
+        if (m_conversionPattern.contains("${properties}")) {
+            valuesMap.put("properties", event.getProperties().toString());
+            valuesMap.put("ndc", event.m_ndc);
+            var location = event.m_locationInfo;
+            valuesMap.put("class", location == null ? "" : location.className);
+            valuesMap.put("method", location == null ? "" : location.methodName);
+            valuesMap.put("file", location == null ? "" : location.fileName);
+            valuesMap.put("line", location == null ? "" : Integer.toString(location.lineNumber));
+        }
         valuesMap.replaceAll((key, value) -> escape(value));
         String service = event.getProperty("SERVICE");
         valuesMap.put("service", service == null ? "" : escape(service) + " &nbsp;·&nbsp; ");

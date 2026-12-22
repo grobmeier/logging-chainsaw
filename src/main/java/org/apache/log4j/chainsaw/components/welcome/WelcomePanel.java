@@ -59,7 +59,7 @@ public class WelcomePanel extends JPanel {
 
             try {
                 textInfo.setEditable(false);
-                textInfo.setPreferredSize(new Dimension(320, 240));
+                textInfo.getAccessibleContext().setAccessibleName("Welcome to Chainsaw");
                 textInfo.setPage(helpURL);
                 JTextComponentFormatter.applySystemFontAndSize(textInfo);
                 textInfo.addHyperlinkListener(e -> {
