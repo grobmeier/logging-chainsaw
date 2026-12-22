@@ -22,6 +22,7 @@ import java.time.format.DateTimeFormatter;
 import java.time.format.ResolverStyle;
 import java.util.List;
 import java.util.Locale;
+import org.apache.log4j.chainsaw.logevents.ChainsawLoggingEvent.TimeOrigin;
 import org.apache.log4j.chainsaw.logevents.ChainsawLoggingEventBuilder;
 import org.apache.log4j.chainsaw.logevents.Level;
 import org.apache.log4j.chainsaw.logevents.LocationInfo;
@@ -66,7 +67,9 @@ record JulHeader(String line, Instant timestamp, String origin) {
                     default -> null;
                 };
         if (level == null) return null;
-        var builder = new ChainsawLoggingEventBuilder().setTimestamp(timestamp).setLevel(level);
+        var builder = new ChainsawLoggingEventBuilder()
+                .setTimestamp(timestamp, TimeOrigin.LOCAL)
+                .setLevel(level);
         int space = origin.indexOf(' ');
         if (space < 0) return builder.setLogger(origin);
         return builder.setLogger(fallback)

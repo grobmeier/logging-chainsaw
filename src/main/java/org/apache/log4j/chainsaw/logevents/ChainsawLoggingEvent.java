@@ -31,6 +31,13 @@ import java.util.Set;
  */
 public class ChainsawLoggingEvent {
 
+    public enum TimeOrigin {
+        RECORDED,
+        LOCAL,
+        RECEIVED
+    }
+
+    public final TimeOrigin timeOrigin;
     public final Instant m_timestamp;
     public final Level m_level;
     public final String m_message;
@@ -55,7 +62,8 @@ public class ChainsawLoggingEvent {
     private Map<String, String> m_properties;
 
     ChainsawLoggingEvent(ChainsawLoggingEventBuilder b) {
-        m_timestamp = b.m_timestamp;
+        timeOrigin = b.m_timestamp == null ? TimeOrigin.RECEIVED : b.timeOrigin;
+        m_timestamp = b.m_timestamp == null ? Instant.now() : b.m_timestamp;
         m_level = b.m_level;
         m_message = b.m_message;
         originalJson = b.originalJson;

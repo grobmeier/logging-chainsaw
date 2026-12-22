@@ -26,6 +26,7 @@ import java.util.Map;
 public class ChainsawLoggingEventBuilder {
 
     // All fields are package-private so that ChainsawLoggingEvent can access
+    ChainsawLoggingEvent.TimeOrigin timeOrigin = ChainsawLoggingEvent.TimeOrigin.RECORDED;
     Instant m_timestamp;
     Level m_level;
     String m_message;
@@ -64,6 +65,7 @@ public class ChainsawLoggingEventBuilder {
      */
     public ChainsawLoggingEventBuilder copyFromEvent(final ChainsawLoggingEvent evt) {
         clear();
+        timeOrigin = evt.timeOrigin;
         m_timestamp = evt.m_timestamp;
         m_level = evt.m_level;
         m_message = evt.m_message;
@@ -82,6 +84,7 @@ public class ChainsawLoggingEventBuilder {
     }
 
     public void clear() {
+        timeOrigin = ChainsawLoggingEvent.TimeOrigin.RECORDED;
         m_timestamp = null;
         m_level = null;
         m_message = null;
@@ -96,6 +99,11 @@ public class ChainsawLoggingEventBuilder {
     }
 
     public ChainsawLoggingEventBuilder setTimestamp(Instant inTimestamp) {
+        return setTimestamp(inTimestamp, ChainsawLoggingEvent.TimeOrigin.RECORDED);
+    }
+
+    public ChainsawLoggingEventBuilder setTimestamp(Instant inTimestamp, ChainsawLoggingEvent.TimeOrigin origin) {
+        timeOrigin = origin;
         m_timestamp = inTimestamp;
         return this;
     }

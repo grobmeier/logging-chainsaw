@@ -20,6 +20,7 @@ import java.time.*;
 import java.time.format.DateTimeFormatter;
 import java.time.format.ResolverStyle;
 import java.util.*;
+import org.apache.log4j.chainsaw.logevents.ChainsawLoggingEvent.TimeOrigin;
 import org.apache.log4j.chainsaw.logevents.ChainsawLoggingEventBuilder;
 import org.apache.log4j.chainsaw.logevents.Level;
 
@@ -204,7 +205,7 @@ public final class JavaLayout {
                     ZoneId zone = ZoneId.systemDefault();
                     LocalDate day = field.option.startsWith("yyyy") ? LocalDate.from(parsed) : LocalDate.now(zone);
                     builder.setTimestamp(
-                            day.atTime(LocalTime.from(parsed)).atZone(zone).toInstant());
+                            day.atTime(LocalTime.from(parsed)).atZone(zone).toInstant(), TimeOrigin.LOCAL);
                     end = offset + field.option.replace("'", "").length();
                 } else if (field.name.equals("level")) {
                     int first = offset;

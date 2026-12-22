@@ -26,6 +26,7 @@ import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.apache.log4j.chainsaw.logevents.ChainsawLoggingEvent;
+import org.apache.log4j.chainsaw.logevents.ChainsawLoggingEvent.TimeOrigin;
 import org.apache.log4j.chainsaw.logevents.ChainsawLoggingEventBuilder;
 import org.apache.log4j.chainsaw.logevents.JavaStackTrace;
 import org.apache.log4j.chainsaw.logevents.Level;
@@ -137,7 +138,7 @@ final class TextLogParser {
         finish(output);
         if (header == null) {
             var plain = new ChainsawLoggingEventBuilder()
-                    .setTimestamp(Instant.now())
+                    .setTimestamp(Instant.now(), TimeOrigin.RECEIVED)
                     .setLogger(source)
                     .setLevel(throwable ? Level.ERROR : Level.INFO);
             if (!throwable) {
@@ -156,7 +157,7 @@ final class TextLogParser {
         ChainsawLoggingEvent event = jsonEntry(line);
         if (event == null) {
             event = new ChainsawLoggingEventBuilder()
-                    .setTimestamp(Instant.now())
+                    .setTimestamp(Instant.now(), TimeOrigin.RECEIVED)
                     .setLogger(source)
                     .setLevel(Level.INFO)
                     .setMessage(new String(line, StandardCharsets.UTF_8))
@@ -173,7 +174,10 @@ final class TextLogParser {
                 long micros = Long.parseLong(String.valueOf(fields.get("__REALTIME_TIMESTAMP")));
                 return journalEntry(fields, micros);
             }
-            return fields.containsKey("@timestamp") ? ecsEntry(fields, line) : log4jEntry(fields, line);
+            boolean ecs = fields.containsKey("@timestamp")
+                    || (!fields.containsKey("loggerName")
+                            && (fields.containsKey("log.level") || fields.get("log") instanceof Map<?, ?>));
+            return ecs ? ecsEntry(fields, line) : log4jEntry(fields, line);
         } catch (RuntimeException invalid) {
             // Keep the original line when parsing or field conversion fails.
             return null;
@@ -198,7 +202,8 @@ final class TextLogParser {
         String stack = ecsField(fields, "error.stack_trace");
         if (stack != null && !stack.isBlank()) message += "\n" + stack;
         var builder = new ChainsawLoggingEventBuilder()
-                .setTimestamp(Instant.parse((String) fields.get("@timestamp")))
+                .setTimestamp(
+                        fields.containsKey("@timestamp") ? Instant.parse((String) fields.get("@timestamp")) : null)
                 .setLevelFromString(severity.toUpperCase(Locale.ROOT))
                 .setLogger(logger)
                 .setThreadName(ecsField(fields, "process.thread.name"))
@@ -228,6 +233,11 @@ final class TextLogParser {
             int nanos = Integer.parseInt(String.valueOf(instant.get("nanoOfSecond")));
             if (nanos < 0 || nanos >= 1000000000) return null;
             timestamp = Instant.ofEpochSecond(seconds, nanos);
+        } else if (layout == null
+                && !fields.containsKey("instant")
+                && !fields.containsKey("timeMillis")
+                && fields.get("contextMap") instanceof Map<?, ?>) {
+            timestamp = null;
         } else {
             timestamp = Instant.ofEpochMilli(Long.parseLong(String.valueOf(fields.get("timeMillis"))));
         }
@@ -291,7 +301,7 @@ final class TextLogParser {
     void finish(List<ChainsawLoggingEvent> output) {
         if (julHeader != null) {
             output.add(new ChainsawLoggingEventBuilder()
-                    .setTimestamp(Instant.now())
+                    .setTimestamp(Instant.now(), TimeOrigin.RECEIVED)
                     .setLogger(source)
                     .setLevel(Level.INFO)
                     .setMessage(julHeader.line())
@@ -317,7 +327,7 @@ final class TextLogParser {
         if (simple.lookingAt()) {
             return new Header(
                     new ChainsawLoggingEventBuilder()
-                            .setTimestamp(Instant.now())
+                            .setTimestamp(Instant.now(), TimeOrigin.RECEIVED)
                             .setLevelFromString(simple.group(1))
                             .setLogger(simple.group(2)),
                     simple.end());
@@ -344,7 +354,7 @@ final class TextLogParser {
         try {
             return new Header(
                     new ChainsawLoggingEventBuilder()
-                            .setTimestamp(timestamp(time.group(1)))
+                            .setTimestamp(timestamp(time.group(1)), timeOrigin(time.group(1)))
                             .setLevelFromString(fields.group(threadFirst ? 2 : 1))
                             .setThreadName(fields.group(threadFirst ? 1 : 2).trim())
                             .setLogger(fields.group(3)),
@@ -354,13 +364,19 @@ final class TextLogParser {
         }
     }
 
+    private static TimeOrigin timeOrigin(String value) {
+        return value.endsWith("Z") || value.indexOf('+', 11) >= 0 || value.indexOf('-', 11) >= 0
+                ? TimeOrigin.RECORDED
+                : TimeOrigin.LOCAL;
+    }
+
     private static Instant timestamp(String value) {
         String iso = value.replace(',', '.').replace(' ', 'T');
         ZoneId zone = ZoneId.systemDefault();
         if (iso.charAt(2) == ':') {
             return LocalTime.parse(iso).atDate(LocalDate.now(zone)).atZone(zone).toInstant();
         }
-        if (iso.endsWith("Z") || iso.indexOf('+', 11) >= 0 || iso.indexOf('-', 11) >= 0) {
+        if (timeOrigin(iso) == TimeOrigin.RECORDED) {
             return OffsetDateTime.parse(iso).toInstant();
         }
         return LocalDateTime.parse(iso).atZone(zone).toInstant();
