@@ -94,6 +94,7 @@ public final class LoggerNameTreePanel extends JPanel implements LoggerNameListe
     private final Set<String> serviceNames = new LinkedHashSet<>();
     private final JComboBox<String> services = new JComboBox<>(new String[] {ALL_SERVICES});
     private String selectedService;
+    private final JTextField selectedPath = new JTextField();
     private final JMenu filters = new JMenu("Filters");
     private final JMenuItem ignoreSummary = new JMenuItem("Hidden loggers");
     private final JMenuItem ignoreExpressionSummary = new JMenuItem("Ignore expression");
@@ -251,14 +252,21 @@ public final class LoggerNameTreePanel extends JPanel implements LoggerNameListe
             }
         });
         header.add(services, BorderLayout.NORTH);
-        header.add(toolbar, BorderLayout.CENTER);
+        header.setBorder(BorderFactory.createEmptyBorder(4, 5, 3, 5));
+        var tools = new JPanel(new BorderLayout(0, 3));
+        tools.add(toolbar, BorderLayout.NORTH);
+        tools.add(loggerSearch(), BorderLayout.CENTER);
+        header.add(tools, BorderLayout.CENTER);
         JPanel actions = new JPanel(new GridLayout(1, 2, 4, 0));
-        actions.setBorder(BorderFactory.createEmptyBorder(2, 5, 4, 5));
+        actions.setBorder(BorderFactory.createEmptyBorder(4, 0, 2, 0));
         actions.add(focusOnLoggerButton);
         actions.add(ignoreLoggerButton);
         header.add(actions, BorderLayout.SOUTH);
         add(header, BorderLayout.NORTH);
         logTree.getAccessibleContext().setAccessibleName("Loggers");
+        logTree.setRowHeight(
+                Math.max(24, logTree.getFontMetrics(logTree.getFont()).getHeight() + 6));
+        logTree.setBorder(BorderFactory.createEmptyBorder(3, 3, 3, 3));
         add(scrollTree, BorderLayout.CENTER);
 
         ignoreDialog.setTitle("Hidden/Ignored Loggers");
@@ -280,7 +288,13 @@ public final class LoggerNameTreePanel extends JPanel implements LoggerNameListe
         filters.add(ignoreExpressionSummary);
         filters.add(alwaysDisplayExpressionSummary);
         footer.add(filters);
-        add(footer, BorderLayout.SOUTH);
+        selectedPath.setEditable(false);
+        selectedPath.getAccessibleContext().setAccessibleName("Selected logger");
+        selectedPath.setVisible(false);
+        var status = new JPanel(new BorderLayout());
+        status.add(selectedPath, BorderLayout.NORTH);
+        status.add(footer, BorderLayout.SOUTH);
+        add(status, BorderLayout.SOUTH);
 
         ignoreList.setModel(new DefaultListModel());
         updateDisplay();
@@ -600,7 +614,9 @@ public final class LoggerNameTreePanel extends JPanel implements LoggerNameListe
         toolbar.setFloatable(false);
 
         toolbar.add(Box.createHorizontalStrut(6));
-        toolbar.add(new JLabel("Loggers"));
+        var title = new JLabel("Loggers");
+        title.setFont(title.getFont().deriveFont(Font.BOLD));
+        toolbar.add(title);
         toolbar.add(Box.createHorizontalGlue());
         configureButton(expandButton, expandAction, "+");
         configureButton(collapseButton, collapseAction, "−");
@@ -611,6 +627,72 @@ public final class LoggerNameTreePanel extends JPanel implements LoggerNameListe
         configureButton(focusOnLoggerButton, focusOnAction, "Focus");
         configureButton(ignoreLoggerButton, hideAction, "Hide");
         editLoggerButton.setAction(editLoggerAction);
+    }
+
+    private JTextField loggerSearch() {
+        var search = new JTextField();
+        String hint = "Find logger by name or path. Press Enter for the next match.";
+        search.getAccessibleContext().setAccessibleName("Find logger");
+        search.putClientProperty("JTextField.placeholderText", "Find logger");
+        search.putClientProperty("JTextField.showClearButton", true);
+        search.setToolTipText(hint);
+        search.getDocument().addDocumentListener(new DocumentListener() {
+            @Override
+            public void insertUpdate(DocumentEvent e) {
+                clearError();
+            }
+
+            @Override
+            public void removeUpdate(DocumentEvent e) {
+                clearError();
+            }
+
+            @Override
+            public void changedUpdate(DocumentEvent e) {
+                clearError();
+            }
+
+            private void clearError() {
+                search.putClientProperty("JComponent.outline", null);
+                search.setToolTipText(hint);
+            }
+        });
+        search.addActionListener(e -> {
+            String query = search.getText().strip();
+            TreePath match = query.isEmpty() ? null : nextLogger(query);
+            boolean missing = !query.isEmpty() && match == null;
+            search.putClientProperty("JComponent.outline", missing ? "error" : null);
+            search.setToolTipText(missing ? "No match. Enter another logger name." : hint);
+            if (match != null) {
+                logTree.setSelectionPath(match);
+                logTree.scrollPathToVisible(match);
+            }
+        });
+        return search;
+    }
+
+    // Traverse the model only on Enter. Collapsed branches must be searchable too.
+    private TreePath nextLogger(String query) {
+        var root = (DefaultMutableTreeNode) logTreeModel.getRoot();
+        var selected = logTree.getLastSelectedPathComponent();
+        boolean afterSelection = selected == null || selected == root;
+        boolean qualified = query.contains(".");
+        DefaultMutableTreeNode first = null;
+        var nodes = root.preorderEnumeration();
+        while (nodes.hasMoreElements()) {
+            var node = (DefaultMutableTreeNode) nodes.nextElement();
+            if (node == root) continue;
+            String name = qualified ? getLoggerName(new TreePath(node.getPath())) : node.toString();
+            for (int i = 0; i <= name.length() - query.length(); i++) {
+                if (name.regionMatches(true, i, query, 0, query.length())) {
+                    if (afterSelection) return new TreePath(node.getPath());
+                    if (first == null) first = node;
+                    break;
+                }
+            }
+            if (node == selected) afterSelection = true;
+        }
+        return first == null ? null : new TreePath(first.getPath());
     }
 
     private static void configureButton(AbstractButton button, Action action, String label) {
@@ -1124,6 +1206,10 @@ public final class LoggerNameTreePanel extends JPanel implements LoggerNameListe
             boolean focusOnSelected = isFocusOnSelected();
             //          editLoggerAction.setEnabled(path != null);
             currentlySelectedLoggerName = getCurrentlySelectedLoggerName();
+            selectedPath.setText(currentlySelectedLoggerName);
+            selectedPath.setCaretPosition(selectedPath.getText().length());
+            selectedPath.setVisible(!selectedPath.getText().isEmpty());
+            selectedPath.setToolTipText("Logger · " + selectedPath.getText());
             focusOnAction.setEnabled((path != null)
                     && (node != null)
                     && (node.getParent() != null)
@@ -1329,6 +1415,7 @@ public final class LoggerNameTreePanel extends JPanel implements LoggerNameListe
 
             //      panel.setLayout(new FlowLayout(FlowLayout.LEFT, 0, 0));
             //      panel.add(this);
+            putClientProperty("html.disable", Boolean.TRUE);
             setLeafIcon(null);
             setClosedIcon(null);
             setOpenIcon(null);
@@ -1344,35 +1431,13 @@ public final class LoggerNameTreePanel extends JPanel implements LoggerNameListe
             JLabel component =
                     (JLabel) super.getTreeCellRendererComponent(tree, value, sel, expanded, leaf, row, focus);
 
-            Font originalFont = new Font(
-                    component.getFont().getName(),
-                    component.getFont().getStyle(),
-                    component.getFont().getSize());
-
-            int style = Font.PLAIN;
-
-            if (sel && focusOnLoggerButton.isSelected()) {
-                style = style | Font.BOLD;
+            var node = (DefaultMutableTreeNode) value;
+            int style = node.isRoot() || sel ? Font.BOLD : Font.PLAIN;
+            if (!hiddenSet.isEmpty() && hiddenSet.contains(getLoggerName(new TreePath(node.getPath())))) {
+                style |= Font.ITALIC;
             }
-
-            String loggerName = getLoggerName(new TreePath(((DefaultMutableTreeNode) value).getPath()));
-
-            if (hiddenSet.contains(loggerName)) {
-                //        component.setEnabled(false);
-                //        component.setIcon(leaf?null:getDefaultOpenIcon());
-                style = style | Font.ITALIC;
-
-                //        logger.debug("TreeRenderer: '" + logger + "' is in hiddenSet, italicizing");
-            } else {
-                //          logger.debug("TreeRenderer: '" + logger + "' is NOT in hiddenSet, leaving plain");
-                //        component.setEnabled(true);
-            }
-
-            Font font2 = originalFont.deriveFont(style);
-            if (font2 != null) {
-                component.setFont(font2);
-            }
-
+            Font base = tree.getFont();
+            component.setFont(style == Font.PLAIN ? base : base.deriveFont(style));
             return component;
         }
     }
