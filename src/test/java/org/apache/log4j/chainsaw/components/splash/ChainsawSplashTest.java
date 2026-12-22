@@ -17,6 +17,7 @@
 package org.apache.log4j.chainsaw.components.splash;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assume.assumeFalse;
@@ -28,6 +29,28 @@ import javax.swing.SwingUtilities;
 import org.junit.Test;
 
 public class ChainsawSplashTest {
+    @Test
+    public void splashDoesNotCreateTheMainWindowBeforeStartup() throws Exception {
+        assumeFalse(GraphicsEnvironment.isHeadless());
+        SwingUtilities.invokeAndWait(() -> {
+            var viewer = new java.awt.Frame();
+            var startup = new SplashViewer();
+            try {
+                startup.showSplash();
+                assertFalse("Splash must not create the viewer peer", viewer.isDisplayable());
+                startup.removeSplash();
+                viewer.pack();
+                viewer.setVisible(true);
+                for (var window : java.awt.Window.getWindows()) {
+                    if (window instanceof ChainsawSplash) assertFalse(window.isDisplayable());
+                }
+            } finally {
+                startup.removeSplash();
+                viewer.dispose();
+            }
+        });
+    }
+
     @Test
     public void displaysTheBuildVersionBelowTheArtwork() throws Exception {
         var build = new Properties();
@@ -41,15 +64,14 @@ public class ChainsawSplashTest {
 
         assumeFalse(GraphicsEnvironment.isHeadless());
         SwingUtilities.invokeAndWait(() -> {
-            var owner = new java.awt.Frame();
-            var splash = new ChainsawSplash(owner);
+            var splash = new ChainsawSplash();
             try {
                 JLabel label = (JLabel) splash.getContentPane().getComponent(0);
                 assertEquals(version, label.getText());
                 assertTrue(label.getHeight() >= label.getPreferredSize().height);
                 assertTrue(label.getY() > splash.getHeight() * 0.8);
             } finally {
-                owner.dispose();
+                splash.dispose();
             }
         });
     }

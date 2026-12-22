@@ -118,7 +118,7 @@ public class ChainsawStarter {
         logUI.chainsawAppender = ctx.getConfiguration().getAppender("chainsaw");
 
         if (configuration.getBoolean("showSplash", true)) {
-            splashViewer.showSplash(logUI);
+            splashViewer.showSplash();
         }
 
         /**
@@ -135,8 +135,11 @@ public class ChainsawStarter {
         });
 
         EventQueue.invokeLater(() -> {
-            logUI.activateViewer();
-            splashViewer.removeSplash();
+            try {
+                logUI.activateViewer();
+            } finally {
+                splashViewer.removeSplash();
+            }
             logUI.buildChainsawLogPanel();
         });
 

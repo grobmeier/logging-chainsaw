@@ -22,8 +22,7 @@ import java.util.Properties;
 import javax.swing.*;
 
 class ChainsawSplash extends JWindow {
-    ChainsawSplash(Frame owner) {
-        super(owner);
+    ChainsawSplash() {
         Image artwork =
                 new ImageIcon(ChainsawSplash.class.getResource("/org/apache/log4j/chainsaw/splash.png")).getImage();
         JPanel panel = new JPanel(new BorderLayout()) {
