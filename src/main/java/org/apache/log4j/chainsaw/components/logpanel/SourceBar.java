@@ -60,6 +60,24 @@ final class SourceBar extends JPanel {
         });
     }
 
+    void showRequest(String description, Runnable clear) {
+        location.putClientProperty("html.disable", Boolean.TRUE);
+        location.setText(description);
+        var button = new JButton("Clear request");
+        button.addActionListener(e -> {
+            button.setVisible(false);
+            location.setText("All sources");
+            updateTab();
+            clear.run();
+        });
+        var actions = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.TRAILING, 6, 0));
+        actions.add(new JLabel("~ inferred date or zone"));
+        actions.add(button);
+        add(actions, BorderLayout.EAST);
+        setVisible(true);
+        updateTab();
+    }
+
     void showSource(TextLogSource source) {
         location.putClientProperty("html.disable", Boolean.TRUE);
         location.setText(source.getSourceDescription());

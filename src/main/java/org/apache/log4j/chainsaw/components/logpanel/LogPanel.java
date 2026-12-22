@@ -2867,11 +2867,23 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
 
     public void setContextFilter(java.util.function.BiConsumer<ContextField, String> filter) {
         contextFilter = filter;
-        detailView.enableContext(detailToolbar, event -> contextInspector(event).open(this));
+        detailView.enableContext(detailToolbar, event -> contextInspector(event).open(this), filter);
     }
 
     ContextInspector contextInspector(ChainsawLoggingEvent event) {
         return new ContextInspector(event, this::showContextColumn, contextFilter);
+    }
+
+    public void showTimeline(ContextField field, String value, Runnable clear) {
+        showContextColumn(field);
+        tableModel.enableTimeline();
+        searchModel.enableTimeline();
+        table.markTimeOrder();
+        searchTable.markTimeOrder();
+        sourceBar.showRequest(field.column() + " = " + (value.isEmpty() ? "(empty)" : value), () -> {
+            clearEvents();
+            clear.run();
+        });
     }
 
     public void showContextColumn(ContextField field) {

@@ -74,11 +74,16 @@ public class LogUIPanelBuilder {
 
     private int contextNumber;
 
-    LogPanel matchingTab(String title, org.apache.log4j.rule.Rule rule) {
+    private List<org.apache.log4j.chainsaw.logevents.ChainsawLoggingEvent> sourceHistory() {
         var history = new java.util.ArrayList<org.apache.log4j.chainsaw.logevents.ChainsawLoggingEvent>();
         for (LogPanel source : identifierPanels) {
             for (var row : source.snapshotEvents()) history.add(row.getLoggingEvent());
         }
+        return history;
+    }
+
+    LogPanel matchingTab(String title, org.apache.log4j.rule.Rule rule) {
+        var history = sourceHistory();
         LogPanel tab = buildLogPanel(true, title, null);
         expressionTabs.add(rule, tab, history);
         EventQueue.invokeLater(() -> tabbedPane.setSelectedComponent(tab));
@@ -98,9 +103,10 @@ public class LogUIPanelBuilder {
         thisPanel.setContextFilter((field, value) -> {
             String name;
             do {
-                name = "Context " + ++contextNumber;
+                name = "Request " + ++contextNumber;
             } while (panelMap.containsKey(name));
-            matchingTab(name, field.exact(value)).showContextColumn(field);
+            var request = matchingTab(name, field.exact(value));
+            request.showTimeline(field, value, () -> expressionTabs.showAll(request, sourceHistory()));
         });
         if (!customExpression) {
             identifierPanels.add(thisPanel);

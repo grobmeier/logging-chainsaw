@@ -22,6 +22,7 @@ import javax.swing.*;
 import org.apache.log4j.chainsaw.JTextComponentFormatter;
 import org.apache.log4j.chainsaw.layout.EventDetailLayout;
 import org.apache.log4j.chainsaw.logevents.ChainsawLoggingEvent;
+import org.apache.log4j.chainsaw.logevents.ContextField;
 import org.apache.log4j.chainsaw.logevents.JavaStackTrace;
 
 final class DetailView {
@@ -31,6 +32,10 @@ final class DetailView {
     private final JToggleButton summary = new JToggleButton("Summary");
     private final JToggleButton stack = new JToggleButton("Stack trace");
     private final JToggleButton original = new JToggleButton("Original");
+    private static final java.util.List<String> REQUEST_KEYS = java.util.List.of(
+            "trace.id", "traceId", "trace_id", "request.id", "requestId", "request_id", "X-Request-ID");
+    private final JButton traceRequest = new JButton("Trace request");
+    private String requestKey;
     private final JButton context = new JButton("Context…");
     private final JButton copy = new JButton("Copy trace");
     private ChainsawLoggingEvent event;
@@ -53,7 +58,12 @@ final class DetailView {
         showEvent(null);
     }
 
-    void enableContext(JToolBar toolbar, Consumer<ChainsawLoggingEvent> inspect) {
+    void enableContext(
+            JToolBar toolbar,
+            Consumer<ChainsawLoggingEvent> inspect,
+            java.util.function.BiConsumer<ContextField, String> filter) {
+        toolbar.add(traceRequest, toolbar.getComponentIndex(copy));
+        traceRequest.addActionListener(e -> filter.accept(ContextField.map(requestKey), event.m_mdc.get(requestKey)));
         toolbar.add(context, toolbar.getComponentIndex(copy));
         context.addActionListener(e -> inspect.accept(event));
     }
@@ -71,6 +81,19 @@ final class DetailView {
             summary.setSelected(true);
         }
         event = selected;
+        requestKey = null;
+        if (event != null && event.m_mdc != null) {
+            for (String key : REQUEST_KEYS) {
+                String id = event.m_mdc.get(key);
+                if (id != null && !id.isBlank()) {
+                    requestKey = key;
+                    break;
+                }
+            }
+        }
+        traceRequest.setToolTipText(requestKey == null ? null : "Match " + requestKey + " across sources");
+        traceRequest.setVisible(requestKey != null);
+        traceRequest.setEnabled(requestKey != null);
         parts = event == null ? null : JavaStackTrace.parse(event);
         original.setEnabled(event != null);
         context.setEnabled(event != null
