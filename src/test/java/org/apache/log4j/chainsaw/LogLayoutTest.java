@@ -91,7 +91,8 @@ public class LogLayoutTest {
             });
             SwingUtilities.invokeAndWait(() -> {
                 var restored = new SettingsManager();
-                assertEquals(savedHeight[0], restored.getTabSettings(file.getName()).getInt("logpanel.detailHeight"));
+                assertEquals(
+                        savedHeight[0], restored.getTabSettings(file.getName()).getInt("logpanel.detailHeight"));
                 ui = new LogUI(restored);
                 ui.activateViewer();
                 ui.openLogFile(file, false);
