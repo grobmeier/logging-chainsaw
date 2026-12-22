@@ -200,9 +200,11 @@ public class EventDetailLayout {
         valuesMap.put("headline", escape(parts.message).replace("\n", "<br>"));
         String failure = parts.original.isEmpty() || parts.original.equals(parts.cause)
                 ? ""
-                : "<div><b>Exception</b> &nbsp;" + escape(parts.original) + "</div>";
-        String cause = parts.cause.isEmpty() ? "" : "<div><b>Cause</b> &nbsp;" + escape(parts.cause) + "</div>";
-        valuesMap.put("cause", failure + cause);
+                : "<div style=\"margin-top: 6px\"><b>Outer exception</b> &nbsp;" + escape(parts.original) + "</div>";
+        String cause = parts.cause.isEmpty()
+                ? ""
+                : "<div style=\"margin-top: 6px\"><b>Root cause</b><br>" + escape(parts.cause) + "</div>";
+        valuesMap.put("cause", cause + failure);
         return new StrSubstitutor(valuesMap).replace(m_conversionPattern);
     }
 }
