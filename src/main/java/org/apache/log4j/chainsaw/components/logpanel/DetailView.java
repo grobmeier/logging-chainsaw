@@ -40,14 +40,17 @@ final class DetailView {
     private final JButton copy = new JButton("Copy trace");
     private ChainsawLoggingEvent event;
     private JavaStackTrace parts;
-    private final JLabel cause = new JLabel();
+    private final JButton cause = new JButton();
 
-    JLabel causeLabel() {
+    JButton causeButton() {
         return cause;
     }
 
     DetailView(JEditorPane pane, JToolBar toolbar, EventDetailLayout layout, Consumer<String> clipboard) {
-        cause.setBorder(BorderFactory.createEmptyBorder(3, 8, 4, 8));
+        cause.setHorizontalAlignment(SwingConstants.LEADING);
+        cause.setMargin(new java.awt.Insets(3, 8, 4, 8));
+        cause.setMinimumSize(new java.awt.Dimension(110, cause.getPreferredSize().height));
+        cause.getAccessibleContext().setAccessibleName("Jump to root cause");
         cause.putClientProperty("html.disable", Boolean.TRUE);
         this.pane = pane;
         this.layout = layout;
@@ -62,6 +65,7 @@ final class DetailView {
         toolbar.add(copy);
         copy.addActionListener(e -> clipboard.accept(parts.trace));
         navigation = new TraceNavigation(pane);
+        cause.addActionListener(e -> navigation.jumpToCause(parts.cause));
         showEvent(null);
     }
 
@@ -116,8 +120,8 @@ final class DetailView {
         boolean nested =
                 stack.isSelected() && parts != null && !parts.cause.isEmpty() && !parts.cause.equals(parts.original);
         cause.setVisible(nested);
-        cause.setText(nested ? "Root cause  " + parts.cause : "");
-        cause.setToolTipText(nested ? cause.getText() : null);
+        cause.setText(nested ? "↓  Root cause   " + parts.cause : "");
+        cause.setToolTipText(nested ? "Jump to " + parts.cause : null);
         if (!stack.isSelected()) navigation.showTrace(null);
         if (summary.isSelected()) {
             pane.setContentType("text/html");

@@ -1130,7 +1130,7 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
         detailToolbar.add(closeDetailButton);
 
         detailContent.add(detailPane, BorderLayout.CENTER);
-        detailContent.add(detailView.causeLabel(), BorderLayout.NORTH);
+        detailContent.add(detailView.causeButton(), BorderLayout.NORTH);
         detailPanel.add(detailToolbar, BorderLayout.NORTH);
         detailPanel.add(detailView.traceControls(), BorderLayout.SOUTH);
 

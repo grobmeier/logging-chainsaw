@@ -110,6 +110,20 @@ final class TraceNavigation {
         updateSource();
     }
 
+    void jumpToCause(String message) {
+        int header = trace.lastIndexOf("\nCaused by:");
+        if (header < 0 || message.isEmpty()) return;
+        int start = trace.indexOf(message, header);
+        if (start < 0) return;
+        if (cause.isSelected() || fold.isSelected()) {
+            resetFolds();
+            display();
+        }
+        pane.requestFocusInWindow();
+        pane.select(start, start + message.length());
+        pane.getCaret().setSelectionVisible(true);
+    }
+
     private void updateSource() {
         source.setEnabled(!trace.isEmpty() && SourceFrame.atCaret(pane) != null);
     }
