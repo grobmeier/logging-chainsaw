@@ -93,6 +93,10 @@ public class ToolbarTest {
                     toolbar.setSize(1280, 40);
                     toolbar.doLayout();
                     assertEquals("Resume", pause.getText());
+                    var stopKey = KeyStroke.getKeyStroke(
+                            java.awt.event.KeyEvent.VK_PERIOD,
+                            Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx());
+                    boolean stop = false;
                     boolean bookmarks = false;
                     boolean docker = false;
                     for (int i = 0; i < ui.getJMenuBar().getMenuCount(); i++) {
@@ -103,11 +107,16 @@ public class ToolbarTest {
                             if ("Bookmarks".equals(menu.getText())
                                     && entry instanceof JMenu
                                     && "Docker".equals(((JMenu) entry).getText())) docker = true;
+                            if (entry instanceof JMenuItem item && "Stop Reading".equals(item.getText())) {
+                                assertEquals(stopKey, item.getAccelerator());
+                                stop = true;
+                            }
                             if (entry instanceof JMenuItem)
                                 assertFalse(String.valueOf(((JMenuItem) entry).getText())
                                         .contains("Receiver"));
                         }
                     }
+                    assertTrue(stop);
                     assertTrue(bookmarks);
                     assertTrue("Docker bookmarks", docker);
                     assertFalse(names.contains("Receivers"));

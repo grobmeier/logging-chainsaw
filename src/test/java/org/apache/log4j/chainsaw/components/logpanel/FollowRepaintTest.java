@@ -164,6 +164,100 @@ public class FollowRepaintTest {
     }
 
     @Test
+    public void leavingTheTableEndsKeyboardSelection() throws Exception {
+        assumeFalse(GraphicsEnvironment.isHeadless());
+        var original = System.getProperty("user.home");
+        System.setProperty("user.home", home.getRoot().getAbsolutePath());
+        try {
+            var file = home.newFile("rolling.log");
+            var settings = new SettingsManager();
+            settings.getGlobalConfiguration().setProperty("cyclicBufferSize", 4);
+            SwingUtilities.invokeAndWait(() -> {
+                ui = new LogUI(settings);
+                ui.activateViewer();
+                ui.openLogFile(file, true);
+            });
+            drain();
+            SwingUtilities.invokeAndWait(() -> {
+                panel = ui.getCurrentLogPanel();
+                if (!panel.isDetailVisible()) panel.toggleDetailVisible();
+                if (panel.isScrollToBottom()) panel.toggleScrollToBottom();
+                panel.receiveChainsawEventBatch(List.of(event("first"), event("second")));
+                table = visible(panel, JTable.class);
+                var selection = table.getSelectionModel();
+                pressKey(java.awt.event.KeyEvent.VK_F6);
+                assertFalse("F6 can be released in another pane", selection.getValueIsAdjusting());
+                pressKey(java.awt.event.KeyEvent.VK_DOWN);
+                assertTrue(selection.getValueIsAdjusting());
+                var lost = new java.awt.event.FocusEvent(table, java.awt.event.FocusEvent.FOCUS_LOST);
+                for (var listener : table.getFocusListeners()) listener.focusLost(lost);
+                assertFalse(selection.getValueIsAdjusting());
+            });
+        } finally {
+            SwingUtilities.invokeAndWait(() -> {
+                if (ui != null) {
+                    ui.getSources().forEach(session -> session.shutdown());
+                    ui.dispose();
+                }
+            });
+            System.setProperty("user.home", original);
+        }
+    }
+
+    private void pressKey(int key) {
+        var event = new java.awt.event.KeyEvent(
+                table, java.awt.event.KeyEvent.KEY_PRESSED, 0, 0, key, java.awt.event.KeyEvent.CHAR_UNDEFINED);
+        for (var listener : table.getKeyListeners()) listener.keyPressed(event);
+    }
+
+    @Test
+    public void rollingHistoryKeepsTheOpenTraceUntilItsEventExpires() throws Exception {
+        assumeFalse(GraphicsEnvironment.isHeadless());
+        var original = System.getProperty("user.home");
+        System.setProperty("user.home", home.getRoot().getAbsolutePath());
+        try {
+            var file = home.newFile("rolling.log");
+            var settings = new SettingsManager();
+            settings.getGlobalConfiguration().setProperty("cyclicBufferSize", 4);
+            SwingUtilities.invokeAndWait(() -> {
+                ui = new LogUI(settings);
+                ui.activateViewer();
+                ui.openLogFile(file, true);
+            });
+            drain();
+            SwingUtilities.invokeAndWait(() -> {
+                panel = ui.getCurrentLogPanel();
+                if (!panel.isDetailVisible()) panel.toggleDetailVisible();
+                if (panel.isScrollToBottom()) panel.toggleScrollToBottom();
+                String trace = "java.io.IOException: closed\n\tat app.Run.main(Run.java:1)";
+                panel.receiveChainsawEventBatch(
+                        List.of(event("old"), error("Failed\n" + trace), event("a"), event("b")));
+                table = visible(panel, JTable.class);
+                table.setRowSelectionInterval(1, 1);
+                var pane = visible(panel, JEditorPane.class);
+                DesktopAccessTest.press(pane, "F7");
+                assertEquals(trace, pane.getText());
+                pane.select(0, 7);
+                panel.receiveChainsawEventBatch(List.of(event("c")));
+                assertEquals(0, table.getSelectedRow());
+                assertEquals("Stack trace", pane.getAccessibleContext().getAccessibleName());
+                assertEquals("java.io", pane.getSelectedText());
+                panel.receiveChainsawEventBatch(List.of(event("d")));
+                assertEquals(-1, table.getSelectedRow());
+                assertTrue(pane.getText().contains("Select an event"));
+            });
+        } finally {
+            SwingUtilities.invokeAndWait(() -> {
+                if (ui != null) {
+                    ui.getSources().forEach(session -> session.shutdown());
+                    ui.dispose();
+                }
+            });
+            System.setProperty("user.home", original);
+        }
+    }
+
+    @Test
     public void rollingHistoryReusesColourAndSearchMarks() throws Exception {
         assumeFalse(GraphicsEnvironment.isHeadless());
         var original = System.getProperty("user.home");

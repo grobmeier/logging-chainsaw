@@ -44,8 +44,13 @@ public class DetailViewTest {
             String trace = "java.io.IOException: <closed>\n\tat app.Run.main(Run.java:1)";
             String raw = "ERROR app - Failed\n" + trace;
             var failure = builder.setMessage(raw, 12).create();
+            layout.setConversionPattern(DefaultLayoutFactory.getFullPatternLayout());
+            assertTrue(layout.format(failure).contains("&lt;closed&gt;"));
+            layout.setConversionPattern(DefaultLayoutFactory.getDefaultPatternLayout());
             view.showEvent(failure);
-            button(toolbar, "Stack trace").doClick(0);
+            assertEquals("Event summary", pane.getAccessibleContext().getAccessibleName());
+            DesktopAccessTest.press(pane, "F7");
+            assertEquals("Stack trace", pane.getAccessibleContext().getAccessibleName());
             assertEquals(trace, pane.getText());
             pane.select(0, 7);
             view.showEvent(failure);
