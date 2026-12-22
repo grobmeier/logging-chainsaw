@@ -40,8 +40,15 @@ final class DetailView {
     private final JButton copy = new JButton("Copy trace");
     private ChainsawLoggingEvent event;
     private JavaStackTrace parts;
+    private final JLabel cause = new JLabel();
+
+    JLabel causeLabel() {
+        return cause;
+    }
 
     DetailView(JEditorPane pane, JToolBar toolbar, EventDetailLayout layout, Consumer<String> clipboard) {
+        cause.setBorder(BorderFactory.createEmptyBorder(3, 8, 4, 8));
+        cause.putClientProperty("html.disable", Boolean.TRUE);
         this.pane = pane;
         this.layout = layout;
         pane.setEditable(false);
@@ -106,6 +113,11 @@ final class DetailView {
     }
 
     private void render() {
+        boolean nested =
+                stack.isSelected() && parts != null && !parts.cause.isEmpty() && !parts.cause.equals(parts.original);
+        cause.setVisible(nested);
+        cause.setText(nested ? "Root cause  " + parts.cause : "");
+        cause.setToolTipText(nested ? cause.getText() : null);
         if (!stack.isSelected()) navigation.showTrace(null);
         if (summary.isSelected()) {
             pane.setContentType("text/html");

@@ -165,7 +165,7 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
     private TableColorizingRenderer searchRenderer;
     private ToggleToolTips mainToggleToolTips;
     private ToggleToolTips searchToggleToolTips;
-    private JScrollPane detailPane;
+    private final JPanel detailContent = new JPanel(new BorderLayout());
     private JScrollPane searchPane;
     // only one tableCellEditor, shared by both tables
     private TableCellEditor markerCellEditor;
@@ -990,10 +990,10 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
 
         // default detail panel to contain detail panel - if searchResultsVisible is true, when a search if triggered,
         // update detail pane to contain search results
-        detailPane = new JScrollPane(detail);
+        var detailPane = new JScrollPane(detail);
         detailPane.setPreferredSize(new Dimension(900, 50));
 
-        detailPanel.add(detailPane, BorderLayout.CENTER);
+        detailPanel.add(detailContent, BorderLayout.CENTER);
 
         JPanel eventsAndStatusPanel = new JPanel(new BorderLayout());
 
@@ -1134,6 +1134,8 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
         SmallButton closeDetailButton = new SmallButton(closeDetailAction);
         detailToolbar.add(closeDetailButton);
 
+        detailContent.add(detailPane, BorderLayout.CENTER);
+        detailContent.add(detailView.causeLabel(), BorderLayout.NORTH);
         detailPanel.add(detailToolbar, BorderLayout.NORTH);
         detailPanel.add(detailView.traceControls(), BorderLayout.SOUTH);
 
@@ -2349,7 +2351,7 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
 
             detailPanel.add(detailToolbar, BorderLayout.NORTH);
             detailPanel.add(detailView.traceControls(), BorderLayout.SOUTH);
-            detailPanel.add(detailPane, BorderLayout.CENTER);
+            detailPanel.add(detailContent, BorderLayout.CENTER);
 
             detailPanel.add(leftSpacePanel, BorderLayout.WEST);
             detailPanel.add(rightSpacePanel, BorderLayout.EAST);
