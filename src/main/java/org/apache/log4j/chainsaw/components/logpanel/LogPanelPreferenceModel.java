@@ -72,6 +72,8 @@ public class LogPanelPreferenceModel {
     private final boolean wrapMsgDefault = true;
     private final boolean levelIconsDisplayedDefault = false;
 
+    private static final String DETAIL_PLACEMENT = "logpanel.detailPlacement";
+    private static final String DETAIL_WIDTH = "logpanel.detailWidth";
     private static final String DETAIL_HEIGHT = "logpanel.detailHeight";
     private static final String LOGGER_WIDTH = "logpanel.loggerWidth";
 
@@ -412,6 +414,23 @@ public class LogPanelPreferenceModel {
         tabConfig.setProperty(LOG_TREE_DIVIDER_LOCATION, logTreeDividerLocation);
     }
 
+    LogSplitPane.Placement detailPlacement() {
+        String saved = tabConfig.getString(DETAIL_PLACEMENT);
+        for (var option : LogSplitPane.Placement.values()) {
+            if (option.name().equals(saved)) return option;
+        }
+        return LogSplitPane.Placement.AUTO;
+    }
+
+    int detailWidth() {
+        return tabConfig.getInt(DETAIL_WIDTH, -1);
+    }
+
+    void saveDetailPlacement(LogSplitPane.Placement placement, int width) {
+        tabConfig.setProperty(DETAIL_PLACEMENT, placement.name());
+        if (width >= 0) tabConfig.setProperty(DETAIL_WIDTH, width);
+    }
+
     int detailHeight() {
         return tabConfig.getInt(DETAIL_HEIGHT, -1);
     }
@@ -441,6 +460,7 @@ public class LogPanelPreferenceModel {
     }
 
     public static boolean hasDefaultWidth(String name, int width) {
+        if ("SERVICE".equals(name)) return width == 245;
         return defaultOrderedColumnNamesAndWidths.getOrDefault(name, -1) == width;
     }
 

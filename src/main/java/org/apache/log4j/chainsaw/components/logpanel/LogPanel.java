@@ -1146,6 +1146,14 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
                 logPanelPreferenceModel.detailHeight(),
                 logPanelPreferenceModel.legacyDetailLocation());
 
+        lowerPanel.restoreRightWidth(logPanelPreferenceModel.detailWidth());
+        lowerPanel.setPlacement(logPanelPreferenceModel.detailPlacement());
+        var placement = new JComboBox<>(LogSplitPane.Placement.values());
+        placement.setSelectedItem(lowerPanel.placement());
+        placement.getAccessibleContext().setAccessibleName("Details position");
+        placement.setToolTipText("Auto places details on the right when the table and details have enough room");
+        placement.addActionListener(e -> lowerPanel.setPlacement((LogSplitPane.Placement) placement.getSelectedItem()));
+        detailToolbar.add(placement, 0);
         dividerSize = lowerPanel.getDividerSize();
 
         lowerPanel.setBorder(null);
@@ -1619,6 +1627,7 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
     }
 
     public void saveSettings() {
+        logPanelPreferenceModel.saveDetailPlacement(lowerPanel.placement(), lowerPanel.rightWidth());
         logPanelPreferenceModel.savePaneSizes(lowerPanel.manualSize(), nameTreeAndMainPanelSplit.manualSize());
         logPanelPreferenceModel.setDetailPaneVisible(isDetailVisible());
         logPanelPreferenceModel.setLogTreePanelVisible(isLogTreeVisible());
