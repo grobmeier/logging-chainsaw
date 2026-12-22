@@ -955,6 +955,7 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
         detail = new JEditorPane(ChainsawConstants.DETAIL_CONTENT_TYPE, "");
         detailToolbar = new JToolBar(SwingConstants.HORIZONTAL);
         detailToolbar.setFloatable(false);
+        detailToolbar.setLayout(new DetailToolbarLayout());
         detailView = new DetailView(detail, detailToolbar, detailLayout, text -> Toolkit.getDefaultToolkit()
                 .getSystemClipboard()
                 .setContents(new StringSelection(text), null));

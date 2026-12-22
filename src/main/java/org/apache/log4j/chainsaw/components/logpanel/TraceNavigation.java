@@ -47,6 +47,7 @@ final class TraceNavigation {
         find.setToolTipText(FIND_HINT);
         find.setMaximumSize(new Dimension(180, find.getPreferredSize().height));
         controls.setFloatable(false);
+        controls.setLayout(new DetailToolbarLayout());
         cause.setToolTipText("Collapse the cause at the caret. Press again to expand.");
         controls.add(cause);
         controls.add(fold);
