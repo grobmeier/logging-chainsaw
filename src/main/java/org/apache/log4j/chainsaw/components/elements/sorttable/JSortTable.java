@@ -216,8 +216,13 @@ public class JSortTable extends JTable implements MouseListener {
         super.updateUI();
         if (UIManager.getLookAndFeel() instanceof FlatLaf) {
             boolean dark = FlatLaf.isLafDark();
-            setSelectionBackground(new ColorUIResource(dark ? 0x86C3FF : 0x1958A6));
+            setRowHeight(Math.max(24, getFontMetrics(getFont()).getHeight() + 6));
+            setBackground(new ColorUIResource(dark ? 0x1C222C : 0xFFFFFF));
+            setForeground(new ColorUIResource(dark ? 0xE2E8F0 : 0x202B3C));
+            setSelectionBackground(new ColorUIResource(dark ? 0x9CCBFF : 0x184D94));
             setSelectionForeground(new ColorUIResource(dark ? 0x10243B : 0xFFFFFF));
+        } else {
+            setRowHeight(ChainsawConstants.DEFAULT_ROW_HEIGHT);
         }
     }
 

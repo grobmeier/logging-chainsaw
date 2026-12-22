@@ -700,7 +700,6 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
         /*
          * Table definition.  Actual construction is above (next to tablemodel)
          */
-        table.setRowHeight(ChainsawConstants.DEFAULT_ROW_HEIGHT);
         table.setRowMargin(0);
         table.getColumnModel().setColumnMargin(0);
         table.setShowGrid(false);
@@ -710,7 +709,6 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
         table.addMouseListener(new TableMarkerListener(table, tableModel, searchModel));
         table.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
 
-        searchTable.setRowHeight(ChainsawConstants.DEFAULT_ROW_HEIGHT);
         searchTable.setRowMargin(0);
         searchTable.getColumnModel().setColumnMargin(0);
         searchTable.setShowGrid(false);

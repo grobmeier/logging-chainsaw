@@ -63,6 +63,11 @@ public class TableColorizingRenderer extends DefaultTableCellRenderer {
 
     private static int borderWidth = ChainsawConstants.TABLE_BORDER_WIDTH;
 
+    private static final Color LIGHT_STRIPE = new Color(0xF3F6FA);
+    private static final Color DARK_STRIPE = new Color(0x252D39);
+    private static final Border CELL_PADDING = BorderFactory.createEmptyBorder(0, 5, 0, 5);
+    private final Font logFont;
+    private final Font timeFont;
     private final Color borderColor;
 
     private final JTextPane levelTextPane = new JTextPane();
@@ -144,9 +149,11 @@ public class TableColorizingRenderer extends DefaultTableCellRenderer {
 
         multiLineTextPane.setEditable(false);
         Font tableFont = UIManager.getFont("Table.font");
+        logFont = new Font(Font.MONOSPACED, Font.PLAIN, tableFont == null ? 13 : tableFont.getSize());
+        timeFont = logFont.deriveFont(12f);
         if (tableFont != null) {
-            singleLineTextPane.setFont(tableFont);
-            multiLineTextPane.setFont(tableFont);
+            singleLineTextPane.setFont(UIManager.getLookAndFeel() instanceof FlatLaf ? logFont : tableFont);
+            multiLineTextPane.setFont(singleLineTextPane.getFont());
             levelTextPane.setFont(tableFont.deriveFont(Font.BOLD));
         }
 
@@ -194,6 +201,12 @@ public class TableColorizingRenderer extends DefaultTableCellRenderer {
 
         Map matches = loggingEventWrapper.getSearchMatches();
 
+        boolean flat = UIManager.getLookAndFeel() instanceof FlatLaf;
+        if (flat
+                && (colIndex == ChainsawColumns.INDEX_TIMESTAMP_COL_NAME
+                        || colIndex == ChainsawColumns.INDEX_MESSAGE_COL_NAME)) {
+            label.setFont(colIndex == ChainsawColumns.INDEX_TIMESTAMP_COL_NAME ? timeFont : logFont);
+        }
         boolean plain = delta == 0 && matches.isEmpty();
         JComponent component;
         switch (colIndex) {
@@ -363,7 +376,7 @@ public class TableColorizingRenderer extends DefaultTableCellRenderer {
                 }
                 int currentMarkerHeight = loggingEventWrapper.getMarkerHeight();
                 int currentMsgHeight = loggingEventWrapper.getMsgHeight();
-                int newRowHeight = ChainsawConstants.DEFAULT_ROW_HEIGHT;
+                int newRowHeight = table.getRowHeight();
                 boolean setHeight = false;
 
                 if (wrap) {
@@ -378,11 +391,11 @@ public class TableColorizingRenderer extends DefaultTableCellRenderer {
                     // instead, set size to max height
                     textPane.setSize(new Dimension(width, maxHeight));
                     int multiLinePanelPrefHeight = textPaneContainer.getPreferredSize().height;
-                    newRowHeight = Math.max(ChainsawConstants.DEFAULT_ROW_HEIGHT, multiLinePanelPrefHeight);
+                    newRowHeight = Math.max(table.getRowHeight(), multiLinePanelPrefHeight);
                 }
                 if (!wrap && logPanelPreferenceModel.isShowMillisDeltaAsGap()) {
-                    textPane.setSize(new Dimension(Integer.MAX_VALUE, ChainsawConstants.DEFAULT_ROW_HEIGHT));
-                    newRowHeight = (int) (ChainsawConstants.DEFAULT_ROW_HEIGHT + delta);
+                    textPane.setSize(new Dimension(Integer.MAX_VALUE, table.getRowHeight()));
+                    newRowHeight = (int) (table.getRowHeight() + delta);
                 }
 
                 if (colIndex == ChainsawColumns.INDEX_LOG4J_MARKER_COL_NAME) {
@@ -496,7 +509,7 @@ public class TableColorizingRenderer extends DefaultTableCellRenderer {
             foreground = ChainsawConstants.COLOR_DEFAULT_FOREGROUND;
         }
         // Keep the entire selection visible when focus moves to Find. Leave event colors intact.
-        if (isSelected && UIManager.getLookAndFeel() instanceof FlatLaf) {
+        if (isSelected && flat) {
             background = table.getSelectionBackground();
             foreground = table.getSelectionForeground();
         } else if (background.equals(ChainsawConstants.COLOR_DEFAULT_BACKGROUND)
@@ -509,11 +522,11 @@ public class TableColorizingRenderer extends DefaultTableCellRenderer {
                 background = configuration.get(
                         Color.class,
                         "alternatingColorBackground",
-                        dark ? UIManager.getColor("Panel.background") : ChainsawConstants.COLOR_ODD_ROW_BACKGROUND);
+                        flat ? (dark ? DARK_STRIPE : LIGHT_STRIPE) : ChainsawConstants.COLOR_ODD_ROW_BACKGROUND);
                 foreground = configuration.get(
                         Color.class,
                         "alternatingColorForeground",
-                        dark ? table.getForeground() : ChainsawConstants.COLOR_ODD_ROW_FOREGROUND);
+                        flat ? table.getForeground() : ChainsawConstants.COLOR_ODD_ROW_FOREGROUND);
             } else {
                 background = table.getBackground();
                 foreground = table.getForeground();
@@ -524,7 +537,9 @@ public class TableColorizingRenderer extends DefaultTableCellRenderer {
         component.setForeground(foreground);
 
         if (component == label) {
-            if (col == 0) {
+            if (flat) {
+                label.setBorder(CELL_PADDING);
+            } else if (col == 0) {
                 label.setBorder(getLeftBorder(isSelected, 0));
             } else if (col == table.getColumnCount() - 1) {
                 label.setBorder(getRightBorder(isSelected, 0));
