@@ -16,6 +16,7 @@
  */
 package org.apache.log4j.chainsaw.components.logpanel;
 
+import com.formdev.flatlaf.FlatLaf;
 import java.awt.Dimension;
 import java.awt.event.ActionEvent;
 import java.util.regex.Pattern;
@@ -42,6 +43,16 @@ final class TraceNavigation {
 
     TraceNavigation(JEditorPane pane) {
         this.pane = pane;
+        if (UIManager.getLookAndFeel() instanceof FlatLaf) {
+            label.setVisible(false);
+            packageLabel.setVisible(false);
+            find.putClientProperty("JTextField.placeholderText", "Find");
+            app.putClientProperty("JTextField.placeholderText", "Package");
+            find.setColumns(0);
+            app.setColumns(0);
+            find.setPreferredSize(new Dimension(90, find.getPreferredSize().height));
+            app.setPreferredSize(new Dimension(98, app.getPreferredSize().height));
+        }
         label.setLabelFor(find);
         find.getAccessibleContext().setAccessibleName("Find in trace");
         find.setToolTipText(FIND_HINT);

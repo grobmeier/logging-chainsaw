@@ -104,7 +104,8 @@ final class LogSplitPane extends JSplitPane {
             if (right) automatic = space / 3;
             int size = saved >= 0 ? saved : automatic;
             // Keep the table usable after resizing a window with a large saved pane.
-            size = Math.min(size, saved >= 0 ? space * 2 / 3 : space / 3);
+            int limit = details && !right && getWidth() < 700 ? space / 2 : space / 3;
+            size = Math.min(size, saved >= 0 ? space * 2 / 3 : limit);
             setDividerLocation(details ? space - size : size);
         } else if (getDividerLocation() != previousLocation) {
             if (right) rightWidth = space - getDividerLocation();
