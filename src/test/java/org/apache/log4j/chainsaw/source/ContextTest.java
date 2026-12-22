@@ -21,9 +21,36 @@ import static org.junit.Assert.*;
 import java.util.ArrayList;
 import java.util.List;
 import org.apache.log4j.chainsaw.logevents.ChainsawLoggingEvent;
+import org.apache.log4j.chainsaw.logevents.ChainsawLoggingEvent.TimeOrigin;
 import org.junit.Test;
 
 public class ContextTest {
+    @Test
+    public void keepsRequestIdsWhenTimeIsMissingAndMarksInferredTimes() {
+        var parser = new TextLogParser("fixture");
+        var rows = new ArrayList<ChainsawLoggingEvent>();
+        parser.accept(
+                """
+                {"loggerName":"orders","message":"lost time","level":"INFO","contextMap":{"requestId":"001"}}""",
+                rows);
+        parser.accept(
+                """
+                {"log.logger":"api","message":"no clock","log.level":"INFO","trace.id":"abc"}""",
+                rows);
+        parser.accept(
+                """
+                {"@timestamp":"2026-01-01T10:00:00Z","log.logger":"api","message":"time","log.level":"INFO","trace.id":"abc"}""",
+                rows);
+        parser.accept("10:00:00 [main] INFO api - clock", rows);
+        parser.finish(rows);
+        assertEquals("001", rows.get(0).m_mdc.get("requestId"));
+        assertEquals("abc", rows.get(1).m_mdc.get("trace.id"));
+        assertEquals(TimeOrigin.RECEIVED, rows.get(0).timeOrigin);
+        assertEquals(TimeOrigin.RECEIVED, rows.get(1).timeOrigin);
+        assertEquals(TimeOrigin.RECORDED, rows.get(2).timeOrigin);
+        assertEquals(TimeOrigin.LOCAL, rows.get(3).timeOrigin);
+    }
+
     @Test
     public void keepsContextOnItsOwnRequestWhenAWorkerIsReused() {
         var parser = new TextLogParser("fixture");

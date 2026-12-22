@@ -72,6 +72,20 @@ public class EventFileTest {
     }
 
     @Test
+    public void exportedReceiptTimeDoesNotBecomeARecordedTime() throws Exception {
+        var input = new ChainsawLoggingEventBuilder()
+                .copyFromEvent(event("untimed"))
+                .setTimestamp(null)
+                .create();
+        Path file = folder.newFile("times.xml").toPath();
+        EventFile.save(file, List.of(input, event("recorded")));
+        var restored = new XMLDecoder().decode(file.toUri().toURL());
+        assertEquals(ChainsawLoggingEvent.TimeOrigin.RECEIVED, restored.getFirst().timeOrigin);
+        assertEquals(input.m_timestamp, restored.getFirst().m_timestamp);
+        assertEquals(ChainsawLoggingEvent.TimeOrigin.RECORDED, restored.getLast().timeOrigin);
+    }
+
+    @Test
     public void preservesFieldsAndOrderInXmlAndZip() throws Exception {
         ChainsawLoggingEvent first = event("Über 😀 <tag> & ]]>\n\tat app.run()\nCaused by: timeout");
         first.setProperty("SOURCE", "app.log #123");
