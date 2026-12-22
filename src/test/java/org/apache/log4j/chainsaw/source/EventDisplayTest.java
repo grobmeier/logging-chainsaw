@@ -269,6 +269,18 @@ public class EventDisplayTest {
                 .getBackground();
         Color odd = renderer.getTableCellRendererComponent(table, "retry", false, false, 1, message)
                 .getBackground();
+        assertTrue(theme + " row height", table.getRowHeight() >= 24);
+        assertTrue(theme + " stripes " + contrast(even, odd), contrast(even, odd) > 1.03 && contrast(even, odd) < 1.20);
+        for (int column : new int[] {message, ChainsawColumns.INDEX_TIMESTAMP_COL_NAME - 1}) {
+            var cell = renderer.getTableCellRendererComponent(table, "ready", false, false, 0, column);
+            assertEquals(java.awt.Font.MONOSPACED, cell.getFont().getFamily());
+            var padding = ((JLabel) cell).getInsets();
+            if (column == message) assertTrue(padding.left >= 4);
+            else
+                assertTrue(
+                        cell.getFontMetrics(cell.getFont()).stringWidth("09:58:24.797") + padding.left + padding.right
+                                <= 100);
+        }
         model.getRow(0).evaluateSearchRule(ExpressionRule.getRule("MSG ~= 'ready'"));
         var match = renderer.getTableCellRendererComponent(table, "ready", false, false, 0, message);
         assertNotEquals(even, match.getBackground());
@@ -287,7 +299,7 @@ public class EventDisplayTest {
             Color fill = selected.getBackground();
             assertTrue(theme + " even " + contrast(fill, even), contrast(fill, even) >= 3);
             assertTrue(theme + " odd " + contrast(fill, odd), contrast(fill, odd) >= 3);
-            assertTrue(contrast(fill, selected.getForeground()) >= 4.5);
+            assertTrue(contrast(fill, selected.getForeground()) >= 7);
             assertEquals(
                     fill,
                     renderer.getTableCellRendererComponent(table, "WARN", true, focus, 1, level)

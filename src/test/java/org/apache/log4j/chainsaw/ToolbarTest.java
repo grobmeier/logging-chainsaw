@@ -73,6 +73,26 @@ public class ToolbarTest {
                         sample.setEnabled(false);
                         assertFalse(java.util.Arrays.equals(dark, paint(sample, button.getDisabledIcon())));
                     }
+                    toolbar.getPreferredSize();
+                    toolbar.setSize(1280, 40);
+                    toolbar.doLayout();
+                    var open = (AbstractButton) toolbar.getComponent(0);
+                    assertEquals("Open", open.getText());
+                    assertTrue(open.getWidth() >= open.getPreferredSize().width);
+                    var pause = java.util.Arrays.stream(toolbar.getComponents())
+                            .filter(c -> c instanceof AbstractButton b && "Pause".equals(b.getText()))
+                            .map(AbstractButton.class::cast)
+                            .findFirst()
+                            .orElseThrow();
+                    pause.setSelected(true);
+                    assertEquals("Resume", pause.getText());
+                    toolbar.setSize(640, 40);
+                    toolbar.doLayout();
+                    assertTrue(open.getText() == null || open.getText().isEmpty());
+                    toolbar.getPreferredSize();
+                    toolbar.setSize(1280, 40);
+                    toolbar.doLayout();
+                    assertEquals("Resume", pause.getText());
                     boolean bookmarks = false;
                     boolean docker = false;
                     for (int i = 0; i < ui.getJMenuBar().getMenuCount(); i++) {

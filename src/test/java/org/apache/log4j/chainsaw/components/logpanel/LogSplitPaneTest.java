@@ -114,4 +114,15 @@ public class LogSplitPaneTest {
             assertTrue(bar.getY() + bar.getHeight() <= cause.getY());
         });
     }
+
+    @Test
+    public void leavesRoomForTheTraceUnderWrappedControls() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            var pane = new LogSplitPane(JSplitPane.VERTICAL_SPLIT, new JPanel(), new JPanel(), -1, -1);
+            pane.setSize(448, 328);
+            pane.doLayout();
+            assertTrue(pane.getBottomComponent().getHeight() >= 150);
+            assertTrue(pane.getTopComponent().getHeight() >= 150);
+        });
+    }
 }
