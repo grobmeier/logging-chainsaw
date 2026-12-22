@@ -718,22 +718,34 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
         searchTable.addMouseListener(new TableMarkerListener(searchTable, searchModel, tableModel));
         searchTable.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
 
-        // set valueisadjusting if holding down a key - don't process setdetail events
-        table.addKeyListener(new KeyListener() {
-            public void keyTyped(KeyEvent e) {}
-
-            public void keyPressed(KeyEvent e) {
-                synchronized (detail) {
-                    table.getSelectionModel().setValueIsAdjusting(true);
-                    detail.notify();
-                }
+        // Defer detail updates during repeated row navigation. A shortcut may release its key in another pane.
+        table.addKeyListener(new KeyAdapter() {
+            private boolean navigatesRows(KeyEvent event) {
+                return switch (event.getKeyCode()) {
+                    case KeyEvent.VK_UP,
+                            KeyEvent.VK_DOWN,
+                            KeyEvent.VK_PAGE_UP,
+                            KeyEvent.VK_PAGE_DOWN,
+                            KeyEvent.VK_HOME,
+                            KeyEvent.VK_END -> true;
+                    default -> false;
+                };
             }
 
-            public void keyReleased(KeyEvent e) {
-                synchronized (detail) {
-                    table.getSelectionModel().setValueIsAdjusting(false);
-                    detail.notify();
-                }
+            @Override
+            public void keyPressed(KeyEvent event) {
+                if (navigatesRows(event)) table.getSelectionModel().setValueIsAdjusting(true);
+            }
+
+            @Override
+            public void keyReleased(KeyEvent event) {
+                if (navigatesRows(event)) table.getSelectionModel().setValueIsAdjusting(false);
+            }
+        });
+        table.addFocusListener(new FocusAdapter() {
+            @Override
+            public void focusLost(FocusEvent event) {
+                table.getSelectionModel().setValueIsAdjusting(false);
             }
         });
 
@@ -958,6 +970,7 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
                 .getSystemClipboard()
                 .setContents(new StringSelection(text), null));
 
+        InvestigationFocus.install(logTreePanel.getLoggerTree(), table, detail, findText, filterText);
         detailPaneUpdater = new DetailPaneUpdater();
 
         // if the panel gets focus, update the detail pane
@@ -1656,13 +1669,13 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
         // define search and refine focus selection and clear actions
         Action findFocusAction = new AbstractAction() {
             public void actionPerformed(ActionEvent actionEvent) {
-                findCombo.requestFocus();
+                findText.requestFocusInWindow();
             }
         };
 
         Action filterFocusAction = new AbstractAction() {
             public void actionPerformed(ActionEvent actionEvent) {
-                filterCombo.requestFocus();
+                filterText.requestFocusInWindow();
             }
         };
 

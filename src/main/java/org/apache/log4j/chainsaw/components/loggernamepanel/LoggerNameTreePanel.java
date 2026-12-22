@@ -442,6 +442,10 @@ public final class LoggerNameTreePanel extends JPanel implements LoggerNameListe
         listenerList.add(ChangeListener.class, l);
     }
 
+    public JTree getLoggerTree() {
+        return logTree;
+    }
+
     public Rule getLoggerColorRule() {
         return colorRuleDelegate;
     }

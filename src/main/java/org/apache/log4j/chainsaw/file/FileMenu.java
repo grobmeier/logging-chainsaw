@@ -62,6 +62,10 @@ public class FileMenu extends JMenu {
             }
         };
         stopAction.putValue(Action.SHORT_DESCRIPTION, "Stop reading the current log and keep its events");
+        stopAction.putValue(
+                Action.ACCELERATOR_KEY,
+                KeyStroke.getKeyStroke(
+                        KeyEvent.VK_PERIOD, Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx()));
         stopAction.setEnabled(false);
 
         saveAction = new FileSaveAction(logUI);

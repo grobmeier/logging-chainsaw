@@ -64,6 +64,13 @@ final class DetailView {
         toolbar.addSeparator();
         toolbar.add(copy);
         copy.addActionListener(e -> clipboard.accept(parts.trace));
+        pane.getInputMap().put(KeyStroke.getKeyStroke("F7"), "showTrace");
+        pane.getActionMap().put("showTrace", new AbstractAction() {
+            @Override
+            public void actionPerformed(java.awt.event.ActionEvent event) {
+                if (stack.isEnabled()) stack.doClick(0);
+            }
+        });
         navigation = new TraceNavigation(pane);
         cause.addActionListener(e -> navigation.jumpToCause(parts.cause));
         showEvent(null);
@@ -136,6 +143,8 @@ final class DetailView {
             if (stack.isSelected()) navigation.showTrace(parts.trace);
             else pane.setText(event.getOriginalMessage());
         }
+        String name = summary.isSelected() ? "Event summary" : stack.isSelected() ? "Stack trace" : "Original event";
+        pane.getAccessibleContext().setAccessibleName(name);
         pane.setCaretPosition(0);
     }
 }
