@@ -55,6 +55,11 @@ public class LogLayoutTest {
                 // Exercise the actual split panes without asynchronous window manager resize events.
                 sidebar.setSize(1800, 1100);
                 sidebar.validate();
+                assertEquals(JSplitPane.HORIZONTAL_SPLIT, detail.getOrientation());
+                assertTrue(detail.getRightComponent().getWidth() >= 450);
+                sidebar.setSize(1280, 1100);
+                sidebar.validate();
+                assertEquals(JSplitPane.VERTICAL_SPLIT, detail.getOrientation());
                 int height = detail.getBottomComponent().getHeight();
                 assertTrue("Details height " + height, height >= 120 && height <= 190);
                 int width = sidebar.getLeftComponent().getWidth();

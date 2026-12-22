@@ -196,4 +196,26 @@ public class JSortTableTest {
             assertNull(context.getAccessibleChild(0));
         });
     }
+
+    @Test
+    public void shrinksDefaultServiceWidthBesideDetails() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            var table = new JTable(
+                    new Object[][] {},
+                    new String[] {"ID", "TIMESTAMP", "MARKER", "LEVEL", "LOGGER", "SERVICE", "MESSAGE"});
+            int[] widths = {75, 100, 120, 75, 125, 245, 650};
+            for (int i = 0; i < widths.length; i++)
+                table.getColumnModel().getColumn(i).setPreferredWidth(widths[i]);
+            var viewport = new JViewport();
+            viewport.setView(table);
+            viewport.setSize(690, 400);
+            table.setSize(1390, 400);
+            JSortTable.layoutMessage(table);
+            assertTrue(table.getCellRect(0, 6, true).x <= 450);
+            assertEquals(245, table.getColumn("SERVICE").getPreferredWidth());
+            table.getColumn("SERVICE").setPreferredWidth(200);
+            JSortTable.layoutMessage(table);
+            assertEquals(200, table.getColumn("SERVICE").getWidth());
+        });
+    }
 }

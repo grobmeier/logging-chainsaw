@@ -52,6 +52,12 @@ public class DetailViewTest {
             assertEquals("java.io", pane.getSelectedText());
             button(toolbar, "Copy trace").doClick(0);
             assertEquals(trace, copied.get());
+            view.showEvent(builder.setMessage(raw + "\nCaused by: java.io.IOException: inner", 12)
+                    .create());
+            button(toolbar, "Stack trace").doClick(0);
+            assertTrue(view.causeLabel().isVisible());
+            assertTrue(view.causeLabel().getText().contains("inner"));
+            view.showEvent(failure);
             button(toolbar, "Original").doClick(0);
             assertEquals(raw, pane.getText());
             String json = "{\"message\":\"Failed\",\"extra\":\"<html>\"}";
