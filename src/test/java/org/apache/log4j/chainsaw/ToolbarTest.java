@@ -77,7 +77,7 @@ public class ToolbarTest {
                     toolbar.setSize(1280, 40);
                     toolbar.doLayout();
                     var open = (AbstractButton) toolbar.getComponent(0);
-                    assertEquals("Open", open.getText());
+                    assertEquals("Open ▾", open.getText());
                     assertTrue(open.getWidth() >= open.getPreferredSize().width);
                     var pause = java.util.Arrays.stream(toolbar.getComponents())
                             .filter(c -> c instanceof AbstractButton b && "Pause".equals(b.getText()))
