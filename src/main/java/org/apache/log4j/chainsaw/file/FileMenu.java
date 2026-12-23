@@ -20,12 +20,10 @@ import java.awt.*;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
 import java.io.File;
-import java.net.URL;
 import javax.swing.*;
 import org.apache.log4j.chainsaw.icons.ChainsawIcons;
 import org.apache.log4j.chainsaw.logui.LogUI;
 import org.apache.log4j.chainsaw.osx.OSXIntegration;
-import org.apache.log4j.chainsaw.prefs.MRUFileList;
 import org.apache.log4j.chainsaw.source.JavaLayout;
 
 /**
@@ -36,6 +34,9 @@ import org.apache.log4j.chainsaw.source.JavaLayout;
  * @author Scott Deboy &lt;sdeboy@apache.org&gt;
  */
 public class FileMenu extends JMenu {
+    final Action snapshot;
+    final Action ssh;
+    final Action docker;
     private final Action exitAction;
     private final Action loadLog4JAction;
     private final Action stopAction;
@@ -88,11 +89,12 @@ public class FileMenu extends JMenu {
         JMenuItem menuItemExit = new JMenuItem(exitAction);
 
         add(loadLog4JAction);
-        add(new AbstractAction("Open Snapshot…") {
+        snapshot = new AbstractAction("Open Snapshot…") {
             public void actionPerformed(ActionEvent e) {
                 chooseFile(logUI, false, new JFileChooser());
             }
-        });
+        };
+        add(snapshot);
         add(new AbstractAction("Browse Large Log…") {
             public void actionPerformed(ActionEvent e) {
                 var chooser = new JFileChooser();
@@ -101,12 +103,18 @@ public class FileMenu extends JMenu {
                 }
             }
         });
-        add(new AbstractAction("Stream over SSH…") {
+        ssh = new AbstractAction("Stream over SSH…") {
             public void actionPerformed(ActionEvent e) {
                 openSshDialog(logUI, null);
             }
-        });
-        add("Open Docker logs…").addActionListener(e -> openDockerLogs.run());
+        };
+        add(ssh);
+        docker = new AbstractAction("Open Docker logs…") {
+            public void actionPerformed(ActionEvent e) {
+                openDockerLogs.run();
+            }
+        };
+        add(docker);
         add(new AbstractAction("Open with Java Layout…") {
             public void actionPerformed(ActionEvent e) {
                 openWithLayout(logUI);
@@ -131,12 +139,10 @@ public class FileMenu extends JMenu {
         add(saveAction);
         addSeparator();
 
-        final JMenu mrulog4j = new JMenu("MRU...");
-
-        MRUFileList.addChangeListener(e -> buildMRUMenu(mrulog4j, logUI));
-        buildMRUMenu(mrulog4j, logUI);
-
-        add(mrulog4j);
+        var recent = new JMenu("Recently opened");
+        logUI.recentFiles().onChange(() -> buildMRUMenu(recent, logUI));
+        buildMRUMenu(recent, logUI);
+        add(recent);
         if (!OSXIntegration.IS_OSX) {
             addSeparator();
             add(menuItemExit);
@@ -236,31 +242,23 @@ public class FileMenu extends JMenu {
         }
     }
 
-    private void buildMRUMenu(final JMenu mrulog4j, final LogUI logui) {
-        mrulog4j.removeAll();
-        int counter = 1;
-        if (MRUFileList.log4jMRU().getMRUList().size() > 0) {
-            for (Object o : MRUFileList.log4jMRU().getMRUList()) {
-                final URL url = (URL) o;
-                // TODO work out the 'name', for local files it can't just be the full path
-                final String name = url.getProtocol().startsWith("file")
-                        ? url.getPath().substring(url.getPath().lastIndexOf('/') + 1)
-                        : url.getPath();
-                String title = (counter++) + " - " + url.toExternalForm();
-                JMenuItem menuItem = new JMenuItem(new AbstractAction(title) {
-
-                    public void actionPerformed(ActionEvent e) {
-                        //                        FileLoadAction.importURL(logui.handler,
-                        //                            new XMLDecoder(), name, url);
-                    }
-                });
-                mrulog4j.add(menuItem);
-            }
-        } else {
-            JMenuItem none = new JMenuItem("None as yet...");
-            none.setEnabled(false);
-            mrulog4j.add(none);
+    private void buildMRUMenu(JMenu menu, LogUI ui) {
+        menu.removeAll();
+        for (var entry : ui.recentFiles().entries()) {
+            var item = menu.add(entry.file().getPath());
+            item.addActionListener(e -> ui.openLogFile(entry.file(), entry.follow()));
         }
+        menu.setEnabled(menu.getItemCount() > 0);
+    }
+
+    public JPopupMenu sourceMenu() {
+        var menu = new JPopupMenu();
+        menu.add(loadLog4JAction);
+        menu.add(snapshot);
+        menu.addSeparator();
+        menu.add(docker);
+        menu.add(ssh);
+        return menu;
     }
 
     public Action getLog4JFileOpenAction() {

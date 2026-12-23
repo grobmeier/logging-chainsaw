@@ -40,6 +40,7 @@ import org.apache.log4j.chainsaw.dnd.FileDnDTarget;
 import org.apache.log4j.chainsaw.help.HelpManager;
 import org.apache.log4j.chainsaw.icons.ChainsawIcons;
 import org.apache.log4j.chainsaw.osx.OSXIntegration;
+import org.apache.log4j.chainsaw.prefs.MRUFileList;
 import org.apache.log4j.chainsaw.prefs.SettingsManager;
 import org.apache.log4j.chainsaw.source.JavaLayout;
 import org.apache.log4j.chainsaw.source.TextLogSource;
@@ -91,6 +92,11 @@ public class LogUI extends JFrame {
     private final EventListenerList shutdownListenerList = new EventListenerList();
 
     private final AbstractConfiguration configuration;
+    private final MRUFileList recent;
+
+    public MRUFileList recentFiles() {
+        return recent;
+    }
 
     private final ShutdownManager shutdownManager;
     private LogUIPanelBuilder logUIPanelBuilder;
@@ -105,6 +111,7 @@ public class LogUI extends JFrame {
 
         this.settingsManager = settingsManager;
         this.configuration = settingsManager.getGlobalConfiguration();
+        recent = new MRUFileList(configuration);
         applicationPreferenceModel = new ApplicationPreferenceModel(settingsManager.getGlobalConfiguration());
 
         setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
@@ -194,6 +201,7 @@ public class LogUI extends JFrame {
         TextLogSource source = new TextLogSource(file.toPath(), follow, this::streamStatus);
         source.setLayout(layout);
         openTextLog(source, source.isLive() ? "Following " : "Reading ");
+        recent.opened(file, source.isLive());
     }
 
     public void streamSsh(String host, String command) {
