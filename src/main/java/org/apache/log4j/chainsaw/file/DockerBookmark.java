@@ -115,6 +115,20 @@ final class DockerBookmark {
             throw new IllegalArgumentException("Enter a named Docker context.");
     }
 
+    static void createContext(Supplier<ProcessBuilder> cli, String name, String host)
+            throws IOException, InterruptedException {
+        validateContext(name);
+        int separator = host.indexOf('@');
+        if (host.length() > 320
+                || (separator >= 0 && !host.substring(0, separator).matches("[a-zA-Z0-9_][a-zA-Z0-9_.-]*"))
+                || !host.substring(separator + 1).matches("[a-zA-Z0-9][a-zA-Z0-9_.-]*")) {
+            throw new IllegalArgumentException("Enter an SSH alias, hostname or user@host.");
+        }
+        var builder = cli.get();
+        builder.command().addAll(List.of("context", "create", name, "--docker", "host=ssh://" + host));
+        listing(builder, "Cannot create the Docker context. Check the name and Docker CLI settings.");
+    }
+
     record Context(String name, boolean current, boolean local) {
         @Override
         public String toString() {
@@ -153,6 +167,10 @@ final class DockerBookmark {
     }
 
     private static String[] listing(ProcessBuilder builder) throws IOException, InterruptedException {
+        return listing(builder, "Cannot reach Docker. Start the daemon or select another context.");
+    }
+
+    private static String[] listing(ProcessBuilder builder, String failure) throws IOException, InterruptedException {
         Process process;
         try {
             process = builder.start();
@@ -188,7 +206,7 @@ final class DockerBookmark {
                                 .toLowerCase(java.util.Locale.ROOT)
                                 .contains("permission denied"))
                     throw new IOException("Docker denied permission. Check your access to this context.");
-                throw new IOException("Cannot reach Docker. Start the daemon or select another context.");
+                throw new IOException(failure);
             }
             return text.split("\\R");
         } finally {

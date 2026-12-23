@@ -31,7 +31,8 @@ final class DockerPicker extends JPanel {
     final JTextField search = new JTextField();
     final JButton open = new JButton("Open logs");
     final JButton save = new JButton("☆ Bookmark and open…");
-    private final JButton refresh = new JButton("Refresh");
+    private final JButton remote = new JButton("Add SSH host…");
+    final JButton refresh = new JButton("Refresh");
     private final JLabel status = new JLabel(" ");
     private final DefaultTableModel rows =
             new DefaultTableModel(new String[] {"Container", "Project", "Service", "Image", "State"}, 0);
@@ -55,7 +56,11 @@ final class DockerPicker extends JPanel {
         label.setLabelFor(contexts);
         bar.add(label, BorderLayout.WEST);
         bar.add(contexts, BorderLayout.CENTER);
-        bar.add(refresh, BorderLayout.EAST);
+        var controls = new JPanel(new GridLayout(1, 2, 6, 0));
+        controls.add(refresh);
+        controls.add(remote);
+        bar.add(controls, BorderLayout.EAST);
+        remote.addActionListener(e -> promptRemote());
         JPanel top = new JPanel(new BorderLayout(0, 10));
         top.add(bar, BorderLayout.NORTH);
         search.putClientProperty("JTextField.placeholderText", "Search containers, projects, services or images");
@@ -83,6 +88,7 @@ final class DockerPicker extends JPanel {
         add(new JScrollPane(table), BorderLayout.CENTER);
         var bottom = new JPanel(new BorderLayout(0, 10));
         bottom.add(status, BorderLayout.NORTH);
+        bottom.add(new JLabel("Docker reads stdout and stderr. Logger names come from the application’s log format."));
         var buttons = new JPanel(new FlowLayout(FlowLayout.TRAILING, 6, 0));
         buttons.add(save);
         var cancel = new JButton("Cancel");
@@ -144,21 +150,58 @@ final class DockerPicker extends JPanel {
         return (DockerBookmark.Context) contexts.getSelectedItem();
     }
 
+    private void promptRemote() {
+        var name = new JTextField();
+        var host = new JTextField();
+        var fields = new Object[] {
+            "Docker context name",
+            name,
+            "SSH alias or user@host",
+            host,
+            "Docker saves this context on this computer. Your default context stays the same.",
+            "Select Connect afterwards to list running containers."
+        };
+        if (JOptionPane.showOptionDialog(
+                        this,
+                        fields,
+                        "Add SSH host",
+                        JOptionPane.OK_CANCEL_OPTION,
+                        JOptionPane.PLAIN_MESSAGE,
+                        null,
+                        new String[] {"Save context", "Cancel"},
+                        "Save context")
+                == 0) {
+            loadContexts(name.getText().strip(), host.getText().strip());
+        }
+    }
+
     void load() {
+        loadContexts(null, null);
+    }
+
+    void loadContexts(String name, String host) {
+        ++request;
+        contexts.setEnabled(false);
+        remote.setEnabled(false);
         refresh.setEnabled(false);
-        status.setText("Reading Docker contexts…");
+        rows.setRowCount(0);
+        selectionChanged();
+        status.setText(name == null ? "Reading Docker contexts…" : "Saving Docker context…");
         new SwingWorker<List<DockerBookmark.Context>, Void>() {
             protected List<DockerBookmark.Context> doInBackground() throws Exception {
+                if (name != null) DockerBookmark.createContext(cli, name, host);
                 return DockerBookmark.contexts(cli);
             }
 
             protected void done() {
+                contexts.setEnabled(true);
+                remote.setEnabled(true);
                 refresh.setEnabled(true);
                 try {
                     var items = get();
                     var model = new DefaultComboBoxModel<>(items.toArray(DockerBookmark.Context[]::new));
                     model.setSelectedItem(items.stream()
-                            .filter(DockerBookmark.Context::current)
+                            .filter(item -> name == null ? item.current() : name.equals(item.name()))
                             .findFirst()
                             .orElse(null));
                     contexts.setModel(model);
