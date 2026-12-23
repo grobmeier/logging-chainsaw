@@ -179,6 +179,7 @@ public class LogUI extends JFrame {
      */
     private void createDragAndDrop() {
         FileDnDTarget dnDTarget = new FileDnDTarget(tabbedPane);
+        dnDTarget.addDropTargetToComponent(tabbedPane);
         dnDTarget.addPropertyChangeListener("fileList", evt -> {
             List<?> files = (List<?>) evt.getNewValue();
             EventQueue.invokeLater(() -> {
