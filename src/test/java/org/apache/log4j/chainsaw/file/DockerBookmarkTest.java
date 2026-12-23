@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import org.apache.log4j.chainsaw.logevents.ChainsawLoggingEvent;
+import org.apache.log4j.chainsaw.source.JavaLayout;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
@@ -50,6 +51,12 @@ public class DockerBookmarkTest {
     public static class Fake {
         public static void main(String[] args) throws Exception {
             Path dir = Path.of(args[0]);
+            if (args[1].equals("context") && args[2].equals("create")) {
+                Files.writeString(
+                        dir.resolve("created"), String.join(" ", List.of(args).subList(1, args.length)));
+                Files.writeString(dir.resolve("contexts"), "work\tfalse\tssh://dev@workbox\n");
+                return;
+            }
             if (args[1].equals("context") && args[2].equals("ls")) {
                 System.err.println("Warning: extra Docker CLI diagnostic");
                 System.out.print(Files.readString(dir.resolve("contexts")));
@@ -60,11 +67,23 @@ public class DockerBookmarkTest {
                 System.err.println("permission denied while trying to connect");
                 System.exit(1);
             }
-            if (!args[1].equals("--context") || !args[2].equals("local-dev")) System.exit(2);
+            if (!args[1].equals("--context") || !List.of("local-dev", "work").contains(args[2])) System.exit(2);
             if (args[3].equals("ps")) {
                 System.out.print(Files.readString(dir.resolve("ps")));
             } else if (args[3].equals("logs")) {
                 Files.writeString(dir.resolve("args"), String.join(" ", args));
+                if (Files.exists(dir.resolve("live"))) {
+                    for (int i = 0; i < 500 && !Files.exists(dir.resolve("emit")); i++) Thread.sleep(20);
+                    System.out.println("plain text");
+                    for (int i = 0; i < 500 && !Files.exists(dir.resolve("apply")); i++) Thread.sleep(20);
+                    System.out.println("12:34:56|INFO|orders.Api|second");
+                    return;
+                }
+                if (Files.exists(dir.resolve("output"))) {
+                    System.out.print(Files.readString(dir.resolve("output")));
+                    if (Files.exists(dir.resolve("failed"))) System.exit(1);
+                    return;
+                }
                 if (Files.exists(dir.resolve("custom"))) {
                     System.out.println("12:34:56|INFO|orders.Api|first");
                     System.out.println("java.lang.IllegalStateException: failure");
@@ -82,6 +101,33 @@ public class DockerBookmarkTest {
                 }
             } else System.exit(3);
         }
+    }
+
+    @Test
+    public void addingAnSshHostDoesNotConnectOrSwitchTheDefaultContext() throws Exception {
+        var dir = home.getRoot().toPath();
+        var command = cli();
+        for (String invalid : List.of("-oProxyCommand", "ssh://example", "a@b@c", "a/b", "dev:password@box", "x,y")) {
+            assertThrows(IllegalArgumentException.class, () -> DockerBookmark.createContext(command, "work", invalid));
+        }
+        assertFalse(Files.exists(dir.resolve("created")));
+        var pending = new LinkedBlockingQueue<DockerPicker>();
+        javax.swing.SwingUtilities.invokeAndWait(() -> {
+            var picker = new DockerPicker(command);
+            picker.loadContexts("work", "dev@workbox");
+            pending.add(picker);
+        });
+        var picker = pending.take();
+        await(() -> picker.context() != null && "work".equals(picker.context().name()));
+        assertEquals("context create work --docker host=ssh://dev@workbox", Files.readString(dir.resolve("created")));
+        assertFalse(Files.exists(dir.resolve("discovery")));
+        Files.writeString(dir.resolve("ps"), "abc123\tapi-1\tapp:v1\trunning\t\t\n");
+        javax.swing.SwingUtilities.invokeAndWait(() -> {
+            assertEquals("Connect", picker.refresh.getText());
+            picker.refresh.doClick(0);
+        });
+        await(() -> picker.table.getRowCount() == 1);
+        assertEquals("work", Files.readString(dir.resolve("discovery")));
     }
 
     @Test
@@ -134,7 +180,7 @@ public class DockerBookmarkTest {
             if (result.get()) return;
             Thread.sleep(25);
         }
-        fail("Docker picker did not finish loading");
+        fail("Timed out waiting for Docker");
     }
 
     @Test
@@ -172,6 +218,78 @@ public class DockerBookmarkTest {
         assertTrue(restored.matches(cli()).isEmpty());
         assertFalse(Files.readString(dir.resolve("Orders.properties")).contains("abc123"));
         assertThrows(IllegalArgumentException.class, () -> DockerBookmark.load(dir, "../escape"));
+    }
+
+    @Test
+    public void appliesLayoutToNewLinesWhileFollowing() throws Exception {
+        Path dir = home.getRoot().toPath();
+        Files.createFile(dir.resolve("live"));
+        var target = new DockerBookmark.Container("abc123\tapi-1\tapp:v1\trunning\t\t");
+        var bookmark = new DockerBookmark("Orders", "local-dev", target, false, 125, true, "", "");
+        var rows = new LinkedBlockingQueue<ChainsawLoggingEvent>();
+        var status = new LinkedBlockingQueue<String>();
+        var source = bookmark.source(cli(), target, status::add);
+        source.addChainsawEventBatchListener(rows::addAll);
+        source.start();
+        try {
+            assertTrue(source.getStreamStatus().contains("Waiting for output"));
+            Files.createFile(dir.resolve("emit"));
+            await(() -> status.stream().anyMatch(text -> text.contains("No logger detected")));
+            assertEquals("plain text", rows.remove().getMessageBody());
+            source.setLayout(JavaLayout.compile(JavaLayout.Dialect.LOG4J2, "%d{HH:mm:ss}|%level|%logger|%msg%n"));
+            Files.createFile(dir.resolve("apply"));
+            await(() -> !source.isRunning());
+            assertEquals("orders.Api", rows.remove().m_logger);
+            assertTrue(source.getStreamStatus().contains("Some lines without a logger"));
+        } finally {
+            source.shutdown();
+        }
+    }
+
+    @Test
+    public void distinguishesEmptyOutputFromDockerErrors() throws Exception {
+        checkOutput("", "No output");
+        Files.createFile(home.getRoot().toPath().resolve("failed"));
+        checkOutput("daemon unavailable\n", "Docker failed");
+    }
+
+    @Test
+    public void keepsRawLinesAndOnlyListsApplicationLoggers() throws Exception {
+        String json =
+                """
+                {"@timestamp":"2026-12-22T09:00:00Z","log.level":"INFO","log.logger":"orders.Api","message":"ready"}
+                """;
+        checkOutput("plain text\n", "No logger detected", "plain text");
+        checkOutput(json, "Logger detected", "ready");
+        checkOutput("plain text\n" + json, "Some lines without a logger", "plain text", "ready");
+    }
+
+    private void checkOutput(String output, String expected, String... messages) throws Exception {
+        Files.writeString(home.getRoot().toPath().resolve("output"), output);
+        var target = new DockerBookmark.Container("abc123\tapi-1\tapp:v1\trunning\t\t");
+        var bookmark = new DockerBookmark("Orders", "local-dev", target, false, 125, false, "", "");
+        var rows = new LinkedBlockingQueue<ChainsawLoggingEvent>();
+        var status = new LinkedBlockingQueue<String>();
+        var source = bookmark.source(cli(), target, status::add);
+        source.addChainsawEventBatchListener(rows::addAll);
+        source.start();
+        try {
+            await(() -> !source.isRunning());
+            assertTrue(source.getStreamStatus(), source.getStreamStatus().contains(expected));
+            if (expected.equals("Docker failed")) {
+                assertTrue(status.stream().anyMatch(text -> text.contains("Docker logs exited with status 1")));
+                assertFalse(source.getStreamStatus().contains("No output"));
+                return;
+            }
+            assertEquals(messages.length, rows.size());
+            for (String message : messages) {
+                var event = rows.remove();
+                assertEquals(message, event.getMessageBody());
+                assertEquals(message.equals("ready") ? "orders.Api" : "", event.m_logger);
+            }
+        } finally {
+            source.shutdown();
+        }
     }
 
     @Test

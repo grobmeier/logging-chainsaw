@@ -29,6 +29,7 @@ import org.apache.log4j.chainsaw.logevents.ChainsawLoggingEventBuilder;
 import org.apache.log4j.chainsaw.logevents.Level;
 import org.apache.log4j.chainsaw.logui.LogUI;
 import org.apache.log4j.chainsaw.prefs.SettingsManager;
+import org.apache.log4j.chainsaw.source.TextLogSource;
 import org.junit.*;
 import org.junit.rules.TemporaryFolder;
 
@@ -71,6 +72,29 @@ public class LoggerSidebarTest {
         } finally {
             System.setProperty("user.home", previous);
         }
+    }
+
+    @Test
+    public void dockerKeepsUnnamedRowsOutsideTheLoggerTree() throws Exception {
+        var docker = TextLogSource.docker("api-1", new ProcessBuilder("unused"), ignored -> {});
+        SwingUtilities.invokeAndWait(() -> {
+            assertNull(find(panel, JButton.class, "Preview layout…"));
+            ui.addSource(docker);
+        });
+        SwingUtilities.invokeAndWait(() -> {
+            var tabs = ui.getTabbedPane();
+            tabs.setSelectedIndex(tabs.indexOfTab(docker.getName()));
+            panel = ui.getCurrentLogPanel();
+            sidebar = find(panel, LoggerNameTreePanel.class, null);
+            assertNotNull(find(panel, JButton.class, "Preview layout…"));
+            panel.receiveChainsawEventBatch(List.of(event("", null), event("orders.Api", null)));
+        });
+        SwingUtilities.invokeAndWait(() -> {
+            assertEquals(2, panel.getFilteredEvents().size());
+            var model = sidebar.getLoggerTree().getModel();
+            assertEquals(1, model.getChildCount(model.getRoot()));
+            assertEquals("orders", model.getChild(model.getRoot(), 0).toString());
+        });
     }
 
     @Test
