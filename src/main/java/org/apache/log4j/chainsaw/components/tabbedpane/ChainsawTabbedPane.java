@@ -51,7 +51,7 @@ import org.apache.logging.log4j.Logger;
 public class ChainsawTabbedPane extends JTabbedPane implements SettingsListener {
     private static Logger logger = LogManager.getLogger(ChainsawTabbedPane.class);
     public SavableTabSetting tabSetting;
-    public static final String WELCOME_TAB = "Welcome";
+    public static final String WELCOME_TAB = "Start";
 
     /**
      * Returns true if this TabbedPane has an instance of the WelcomePanel
@@ -60,7 +60,7 @@ public class ChainsawTabbedPane extends JTabbedPane implements SettingsListener 
      * @return true/false
      */
     public boolean containsWelcomePanel() {
-        return indexOfTab("Welcome") > -1;
+        return indexOfTab(WELCOME_TAB) > -1;
     }
 
     /**

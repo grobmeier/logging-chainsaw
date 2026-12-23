@@ -44,6 +44,16 @@ On other platforms, select **View → Show Application-wide Preferences…**.
 Select **Visuals**, then **FlatLaf Light**, **FlatLaf Dark** or a system theme.
 Click **OK** and restart Chainsaw. **Cancel** discards the pending theme change.
 
+## Start
+
+Select **Open file** or drop files onto the Start tab to follow new lines.
+Select **Open snapshot** to read a file once. Use **Open ▾** on the toolbar
+to access files, Docker and SSH from any tab.
+
+**Recently opened** remembers the last five local paths and their Follow
+or Snapshot mode. Reopening uses automatic format detection. **Clear**
+removes the history without deleting files or bookmarks.
+
 ## Open bookmarks
 
 Select **Bookmarks → Open bookmarks…** or press **Ctrl+Shift+B** (**⌘⇧B** on macOS).

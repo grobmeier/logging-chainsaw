@@ -25,6 +25,8 @@ public enum ToolbarIcon implements Icon {
     FIND_PREVIOUS("Find previous"),
     FIND_NEXT("Find next"),
     OPEN("Open and follow"),
+    CONTAINER("Docker"),
+    TERMINAL("SSH"),
     STOP("Stop reading"),
     UNDOCK("Undock tab"),
     PAUSE("Pause incoming events"),
@@ -79,6 +81,15 @@ public enum ToolbarIcon implements Icon {
                     break;
                 case FIND_NEXT:
                     line(g, 5, 8, 10, 13, 15, 8);
+                    break;
+                case CONTAINER:
+                    line(g, 2, 6, 10, 2, 18, 6, 18, 14, 10, 18, 2, 14, 2, 6, 10, 10, 18, 6);
+                    line(g, 10, 10, 10, 18);
+                    break;
+                case TERMINAL:
+                    g.drawRoundRect(1, 3, 18, 14, 3, 3);
+                    line(g, 5, 7, 8, 10, 5, 13);
+                    line(g, 11, 13, 15, 13);
                     break;
                 case OPEN:
                     line(g, 2, 16, 2, 4, 8, 4, 10, 6, 16, 6, 16, 9);

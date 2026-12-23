@@ -101,7 +101,7 @@ public class ChainsawToolBarAndMenus implements ChangeListener {
             }
 
             private void updateLabels() {
-                fileOpenButton.setText(wide ? "Open" : null);
+                fileOpenButton.setText(wide ? "Open ▾" : null);
                 stopButton.setText(wide ? "Stop" : null);
                 pauseButton.setText(wide ? pauseCaption() : null);
                 detailPaneButton.setText(wide ? "Details" : null);
@@ -364,7 +364,7 @@ public class ChainsawToolBarAndMenus implements ChangeListener {
     private Action toggleWelcomeVisibleAction() {
         final Action action = new AbstractAction() {
             public void actionPerformed(ActionEvent e) {
-                toggleWelcomeVisibleAction.putValue(Action.NAME, "Welcome tab");
+                toggleWelcomeVisibleAction.putValue(Action.NAME, "Start tab");
                 if (menuShowWelcome.isSelected()) {
                     logui.addWelcomePanel();
                 } else {
@@ -374,9 +374,9 @@ public class ChainsawToolBarAndMenus implements ChangeListener {
         };
 
         action.putValue(Action.ACCELERATOR_KEY, KeyStroke.getKeyStroke("F1"));
-        action.putValue(Action.SHORT_DESCRIPTION, "Toggles the Welcome tab");
+        action.putValue(Action.SHORT_DESCRIPTION, "Toggles the Start tab");
         action.putValue(Action.MNEMONIC_KEY, KeyEvent.VK_C);
-        action.putValue(Action.NAME, "Welcome tab");
+        action.putValue(Action.NAME, "Start tab");
 
         return action;
     }
@@ -616,10 +616,20 @@ public class ChainsawToolBarAndMenus implements ChangeListener {
         return pauseButton.isSelected() ? "Resume" : "Pause";
     }
 
+    public JComponent startPanel() {
+        return new org.apache.log4j.chainsaw.file.StartPanel(logui, fileMenu, bookmarks);
+    }
+
     private void createToolbar() {
-        fileOpenButton.setAction(fileMenu.getLog4JFileOpenAction());
+        fileOpenButton.setAction(new AbstractAction("Open") {
+            public void actionPerformed(ActionEvent event) {
+                fileMenu.sourceMenu().show(fileOpenButton, 0, fileOpenButton.getHeight());
+            }
+        });
         stopButton.setAction(fileMenu.getStopAction());
         ToolbarIcon.OPEN.install(fileOpenButton);
+        fileOpenButton.setToolTipText("Open a file, Docker logs or an SSH stream");
+        fileOpenButton.getAccessibleContext().setAccessibleName("Open source menu");
         ToolbarIcon.STOP.install(stopButton);
         toolbar.add(fileOpenButton);
         toolbar.add(stopButton);

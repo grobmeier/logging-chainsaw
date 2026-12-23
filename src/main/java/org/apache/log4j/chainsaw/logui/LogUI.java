@@ -132,12 +132,12 @@ public class LogUI extends JFrame {
      * the main panel components.
      */
     private void initGUI() {
-        setupHelpSystem();
         statusBar = new ChainsawStatusBar(this, applicationPreferenceModel);
 
         setStatusBarVisible(applicationPreferenceModel.isStatusBarVisible());
 
         chainsawToolBarAndMenus = new ChainsawToolBarAndMenus(this, applicationPreferenceModel);
+        setupHelpSystem();
         toolbar = chainsawToolBarAndMenus.getToolbar();
         setJMenuBar(chainsawToolBarAndMenus.getMenubar());
 
@@ -302,7 +302,7 @@ public class LogUI extends JFrame {
      * Initialises the Help system and the WelcomePanel
      */
     private void setupHelpSystem() {
-        welcomePanel = new WelcomePanel();
+        welcomePanel = new WelcomePanel(chainsawToolBarAndMenus.startPanel());
 
         /*
          * Setup a listener on the HelpURL property and automatically change the WelcomePages URL
@@ -458,7 +458,7 @@ public class LogUI extends JFrame {
 
     public void addWelcomePanel() {
         tabbedPane.insertTab(
-                ChainsawTabbedPane.WELCOME_TAB, new ImageIcon(ChainsawIcons.ABOUT), welcomePanel, "Welcome/Help", 0);
+                ChainsawTabbedPane.WELCOME_TAB, null, welcomePanel, "Open files, containers and SSH streams", 0);
         tabbedPane.setSelectedComponent(welcomePanel);
         panelMap.put(ChainsawTabbedPane.WELCOME_TAB, welcomePanel);
     }

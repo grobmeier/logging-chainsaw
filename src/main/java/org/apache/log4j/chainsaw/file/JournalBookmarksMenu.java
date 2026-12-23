@@ -41,6 +41,12 @@ public final class JournalBookmarksMenu extends JMenu {
         docker.create();
     }
 
+    private java.util.List<BookmarkLibrary.Entry> saved = java.util.List.of();
+
+    java.util.List<BookmarkLibrary.Entry> saved() {
+        return saved;
+    }
+
     private void refresh() {
         removeAll();
         var browse = add("Open bookmarks…");
@@ -50,7 +56,10 @@ public final class JournalBookmarksMenu extends JMenu {
                         | java.awt.event.InputEvent.SHIFT_DOWN_MASK));
         browse.addActionListener(event -> browse());
         addSeparator();
-        for (var entry : library.entries()) {
+        var previous = saved;
+        saved = library.entries();
+        firePropertyChange("saved", previous, saved);
+        for (var entry : saved) {
             if (!entry.favourite && entry.journal == null) continue;
             var item = add((entry.favourite ? "★  " : "") + entry.name + " · " + entry.type);
             item.setToolTipText(entry.target);
@@ -64,13 +73,13 @@ public final class JournalBookmarksMenu extends JMenu {
         add(docker);
     }
 
-    private void open(BookmarkLibrary.Entry entry) {
+    void open(BookmarkLibrary.Entry entry) {
         if (entry.journal != null) connect(entry.journal);
         else if (entry.docker != null) docker.discover(entry.docker.context, entry.docker);
         else ui.openLogFile(entry.file.toFile(), entry.follow);
     }
 
-    private void browse() {
+    void browse() {
         JDialog dialog = new JDialog(ui, "Bookmarks", true);
         dialog.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
         var menu = new JPopupMenu();
