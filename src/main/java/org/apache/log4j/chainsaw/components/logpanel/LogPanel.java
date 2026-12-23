@@ -2803,7 +2803,9 @@ public class LogPanel extends DockablePanel implements ChainsawEventBatchListene
         /*
          * EventContainer is a LoggerNameModel imp, use that for notifing
          */
-        tableModel.addLoggerName(event.m_logger);
+        if (event.m_logger != null && !event.m_logger.isBlank()) {
+            tableModel.addLoggerName(event.m_logger);
+        }
         logTreePanel.serviceAdded(event.getProperty("SERVICE"));
 
         filterModel.processNewLoggingEvent(event);

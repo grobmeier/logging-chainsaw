@@ -50,6 +50,9 @@ public final class TextLogSource {
     private volatile String lastReceipt = "";
     private volatile Thread worker;
     private Process process;
+    private static final int WITHOUT_LOGGER = 1;
+    private static final int WITH_LOGGER = 2;
+    private volatile int dockerOutput;
     private volatile String streamStatus = "";
 
     public TextLogSource(Path file, boolean follow, Consumer<String> status) {
@@ -216,8 +219,22 @@ public final class TextLogSource {
         return getName() + " · systemd journal" + (units.isEmpty() ? "" : " · " + String.join(", ", units));
     }
 
+    public boolean isDocker() {
+        return "Docker".equals(transport);
+    }
+
     public String getStreamStatus() {
-        return streamStatus + lastReceipt;
+        String state = streamStatus;
+        if (isDocker() && (state.equals("Docker running") || state.equals("Docker ended"))) {
+            return state + " · "
+                    + switch (dockerOutput) {
+                        case WITHOUT_LOGGER -> "No logger detected";
+                        case WITH_LOGGER -> "Logger detected";
+                        case WITH_LOGGER | WITHOUT_LOGGER -> "Some lines without a logger";
+                        default -> state.equals("Docker running") ? "Waiting for output" : "No output";
+                    };
+        }
+        return state + lastReceipt;
     }
 
     public boolean isRunning() {
@@ -245,6 +262,7 @@ public final class TextLogSource {
             return;
         }
         if (command != null) {
+            dockerOutput = 0;
             streamStatus = isJournal() ? "SSH connecting" : transport + " running";
         }
         worker = new Thread(this::read, "Chainsaw text reader");
@@ -320,7 +338,7 @@ public final class TextLogSource {
                     if (command != null) {
                         streamStatus = transport + (completed ? " ended" : " failed");
                     }
-                    status.accept(result);
+                    status.accept(isDocker() && completed ? getStreamStatus() : result);
                 }
             }
         }
@@ -430,8 +448,10 @@ public final class TextLogSource {
     final class Lines {
         private final ByteArrayOutputStream partial = new ByteArrayOutputStream();
         private final List<ChainsawLoggingEvent> events = new ArrayList<>();
+        private final String fallbackLogger = isDocker() ? "" : "No logger";
+        private int observed;
         private JavaLayout activeLayout = layout;
-        private TextLogParser parser = new TextLogParser("No logger", activeLayout);
+        private TextLogParser parser = new TextLogParser(fallbackLogger, activeLayout);
         private boolean receivedLine;
         private String batchCursor;
         private final Thread owner = Thread.currentThread();
@@ -494,7 +514,7 @@ public final class TextLogSource {
             if (selected != activeLayout) {
                 parser.finish(events);
                 activeLayout = selected;
-                parser = new TextLogParser("No logger", selected);
+                parser = new TextLogParser(fallbackLogger, selected);
             }
             parser.accept(bytes, start, end, events);
             if (isJournal()) {
@@ -514,6 +534,9 @@ public final class TextLogSource {
                 return;
             }
             for (ChainsawLoggingEvent event : events) {
+                if (isDocker()) {
+                    observed |= event.m_logger == null || event.m_logger.isBlank() ? WITHOUT_LOGGER : WITH_LOGGER;
+                }
                 if (event.getProperty("SOURCE") == null) {
                     event.setProperty("SOURCE", source);
                 }
@@ -525,6 +548,10 @@ public final class TextLogSource {
                 SwingUtilities.invokeAndWait(() -> {
                     if (worker == owner) {
                         for (ChainsawEventBatchListener listener : listeners) listener.receiveChainsawEventBatch(batch);
+                        if (isDocker() && worker == owner && observed != dockerOutput) {
+                            dockerOutput = observed;
+                            status.accept(getStreamStatus());
+                        }
                         if (isJournal() && worker == owner) {
                             cursor = batchCursor;
                             String receipt = " · last received "
