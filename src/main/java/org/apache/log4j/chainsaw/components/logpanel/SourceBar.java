@@ -23,6 +23,7 @@ import java.awt.event.HierarchyEvent;
 import java.awt.event.KeyEvent;
 import javax.swing.*;
 import org.apache.log4j.chainsaw.components.tabbedpane.ChainsawTabbedPane;
+import org.apache.log4j.chainsaw.file.LayoutPreview;
 import org.apache.log4j.chainsaw.source.TextLogSource;
 
 /** Navigate the current docked sources without creating or restarting sources. */
@@ -81,6 +82,12 @@ final class SourceBar extends JPanel {
     void showSource(TextLogSource source) {
         location.putClientProperty("html.disable", Boolean.TRUE);
         location.setText(source.getSourceDescription());
+        if (source.isDocker()) {
+            var layout = new JButton("Preview layout…");
+            layout.setToolTipText("No logger detected? Preview a sample and apply a layout to new Docker lines.");
+            layout.addActionListener(e -> LayoutPreview.configureDocker(this, source));
+            add(layout, BorderLayout.EAST);
+        }
         location.setToolTipText(location.getText());
         setVisible(true);
         updateTab();

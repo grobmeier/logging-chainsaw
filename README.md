@@ -69,9 +69,22 @@ the log file intact.
 
 Make sure Chainsaw can find the Docker CLI on its PATH. Select **File →
 Open Docker logs…**. Chainsaw lists containers in the current local context.
-For remote contexts, select **Connect** first. Search by container, project,
+For a remote host, select **Add SSH host…**. Enter a new Docker context
+name and an SSH alias or `user@host`. Select **Save context** to store it
+in the Docker CLI without changing the default context. Select **Connect**
+to list the remote containers. The SSH account needs Docker access. Search by container, project,
 service or image. Select **Open logs** to follow the last 250 lines without
 saving a bookmark.
+
+**Waiting for output** means the reader is active and has received no events.
+**No output** means the command finished without events. If **Docker failed**
+appears, check the status bar for the error.
+
+Chainsaw lists logger names that it finds in the application output. Lines
+without a logger stay in the table. If you see **No logger detected**, select
+**Preview layout…** in the source bar. Paste a pattern and sample lines, then
+select **Preview**. Select **Apply to new lines** to change the current stream.
+Existing rows stay unchanged. To reuse a layout, save it in a bookmark.
 
 Select **Bookmark and open…** to save the source. Set the initial tail
 (1 to 10,000 lines), Follow and an optional Java layout. You can also reach

@@ -23,8 +23,33 @@ import javax.swing.event.DocumentListener;
 import javax.swing.table.DefaultTableModel;
 import org.apache.log4j.chainsaw.source.JavaLayout;
 import org.apache.log4j.chainsaw.source.JavaLayoutConfiguration;
+import org.apache.log4j.chainsaw.source.TextLogSource;
 
-final class LayoutPreview extends JPanel {
+public final class LayoutPreview extends JPanel {
+    public static void configureDocker(Component parent, TextLogSource source) {
+        var preview = new LayoutPreview();
+        String[] actions = {"Apply to new lines", "Cancel"};
+        while (source.isRunning()) {
+            int choice = JOptionPane.showOptionDialog(
+                    parent,
+                    preview,
+                    "Preview Docker log layout",
+                    JOptionPane.DEFAULT_OPTION,
+                    JOptionPane.PLAIN_MESSAGE,
+                    null,
+                    actions,
+                    actions[1]);
+            if (choice != 0) return;
+            if (preview.hasApproval() && source.isRunning()) {
+                source.setLayout(preview.approvedLayout());
+                return;
+            }
+            if (source.isRunning()) JOptionPane.showMessageDialog(parent, "Preview a matching sample first.");
+        }
+        JOptionPane.showMessageDialog(
+                parent, "The stream has stopped. Reopen the container with a bookmark to specify a layout.");
+    }
+
     final JComboBox<String> dialect = new JComboBox<>(new String[] {"Log4j 2", "Logback", "JSON Lines", "JSON paths"});
     final JTextField pattern = new JTextField("%d{HH:mm:ss.SSS} [%thread] %-5level %logger - %msg%n", 45);
     final JTextArea samples = new JTextArea(5, 65);
