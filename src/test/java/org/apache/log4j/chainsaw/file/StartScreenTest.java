@@ -58,6 +58,30 @@ public class StartScreenTest {
     }
 
     @Test
+    public void openFileHasVisibleContentOnTheNativeButtonFace() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            var start = (Container) ui.getTabbedPane().getComponentAt(0);
+            var button = (JButton) find(start, "Open file");
+            button.setSize(220, 56);
+            var image = new java.awt.image.BufferedImage(220, 56, java.awt.image.BufferedImage.TYPE_INT_RGB);
+            var graphics = image.createGraphics();
+            try {
+                button.printAll(graphics);
+            } finally {
+                graphics.dispose();
+            }
+            int ink = 0;
+            for (int y = 16; y < 40; y++) {
+                int background = new Color(image.getRGB(20, y)).getGreen();
+                for (int x = 40; x < 180; x++) {
+                    if (Math.abs(new Color(image.getRGB(x, y)).getGreen() - background) > 90) ink++;
+                }
+            }
+            assertTrue("Open file icon and label need visible contrast", ink > 80);
+        });
+    }
+
+    @Test
     public void showsSourcesAndBookmarksWithoutOpeningThem() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             var tabs = ui.getTabbedPane();
