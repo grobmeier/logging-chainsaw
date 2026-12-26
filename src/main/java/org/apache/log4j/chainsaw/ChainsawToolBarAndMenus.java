@@ -466,6 +466,9 @@ public class ChainsawToolBarAndMenus implements ChangeListener {
         viewMenu.add(toggleShowToolbarCheck);
         viewMenu.add(toggleStatusBarCheck);
         viewMenu.add(menuShowWelcome);
+        var diagnostics = new JMenuItem("Chainsaw logs");
+        diagnostics.addActionListener(e -> logui.showChainsawLogs());
+        viewMenu.add(diagnostics);
         viewMenu.addSeparator();
         viewMenu.add(menuCustomExpressionPanel);
 

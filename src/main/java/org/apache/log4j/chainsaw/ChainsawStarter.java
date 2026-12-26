@@ -140,7 +140,6 @@ public class ChainsawStarter {
             } finally {
                 splashViewer.removeSplash();
             }
-            logUI.buildChainsawLogPanel();
         });
 
         logger.info("SecurityManager is now: {}", System.getSecurityManager());

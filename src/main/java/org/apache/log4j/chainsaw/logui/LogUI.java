@@ -82,6 +82,7 @@ public class LogUI extends JFrame {
     private ApplicationPreferenceModelPanel applicationPreferenceModelPanel;
     private final Map<String, Component> panelMap = new HashMap<>();
     public ChainsawAppender chainsawAppender;
+    private LogPanel diagnostics;
     private SettingsManager settingsManager;
     private final List<TextLogSource> sources = new ArrayList<>();
 
@@ -451,9 +452,23 @@ public class LogUI extends JFrame {
         }
     }
 
-    public void buildChainsawLogPanel() {
-        LogPanel internal = logUIPanelBuilder.buildLogPanel(false, "Chainsaw", null);
-        if (chainsawAppender != null) chainsawAppender.setBatchListener(internal);
+    public void showChainsawLogs() {
+        if (diagnostics == null) {
+            String name = "Chainsaw logs";
+            int suffix = 2;
+            while (panelMap.containsKey(name)) name = "Chainsaw logs (" + suffix++ + ")";
+            diagnostics = logUIPanelBuilder.buildLogPanel(false, name, null);
+            if (chainsawAppender != null) chainsawAppender.setBatchListener(diagnostics);
+        }
+        if (!diagnostics.isDocked()) {
+            var window = SwingUtilities.getWindowAncestor(diagnostics);
+            if (window != null) window.toFront();
+            return;
+        }
+        if (tabbedPane.indexOfComponent(diagnostics) < 0) {
+            tabbedPane.addTab(diagnostics.getIdentifier(), diagnostics);
+        }
+        tabbedPane.setSelectedComponent(diagnostics);
     }
 
     public void addWelcomePanel() {
