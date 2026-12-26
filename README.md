@@ -65,6 +65,24 @@ show it under **Favourites** and in the **Bookmarks** menu. Use **… → Move t
 folder…** to select a folder or type a new name. Removing a bookmark leaves
 the log file intact.
 
+## Follow a Linux source over SSH
+
+Select **SSH** on Start or **File → Stream over SSH…**. Enter an SSH alias
+or `user@host`. Select **Choose key…** if the host needs a specific identity.
+SSH must recognise the host key and authenticate without a prompt.
+
+- **System services** and **User services** list running systemd services.
+  Select **Connect**, search for a unit, select it and choose **Follow**.
+  User services belong to the SSH account.
+- **Log file** follows an absolute path, such as `/var/log/application.log`.
+  Chainsaw uses `tail -F` to read the last 250 lines and follow replacements.
+- **Docker containers** lists running containers after **Connect**. The remote
+  account needs the Docker CLI and daemon access. No local Docker CLI is required.
+- **System journal · current boot** and **Kernel messages** use the remote
+  journal. Journal streams start with up to 100 entries and resume by cursor.
+- **Custom command** runs the command you enter on the remote host. Use
+  trusted commands only. Keep passwords out of the command.
+
 ## Open Docker logs
 
 Make sure Chainsaw can find the Docker CLI on its PATH. Select **File →
@@ -75,6 +93,12 @@ in the Docker CLI without changing the default context. Select **Connect**
 to list the remote containers. The SSH account needs Docker access. Search by container, project,
 service or image. Select **Open logs** to follow the last 250 lines without
 saving a bookmark.
+
+If discovery fails for a simple SSH context, select **Retry with a fresh connection**.
+Chainsaw opens a separate SSH connection and runs the Docker CLI on that host.
+It uses this route for the selected stream. Existing SSH sessions and the
+default Docker context stay unchanged. For custom ports, use an SSH alias.
+The retry does not change saved bookmarks or grant Docker permissions.
 
 **Waiting for output** means the reader is active and has received no events.
 **No output** means the command finished without events. If **Docker failed**
