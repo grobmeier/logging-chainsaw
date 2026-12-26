@@ -285,7 +285,9 @@ final class TextLogParser {
                 .setMessage(text)
                 .create();
         // For manager messages UNIT identifies the subject, while _SYSTEMD_UNIT can be init.scope.
-        Object unit = fields.get("_SYSTEMD_UNIT");
+        Object unit = fields.get("USER_UNIT");
+        if (unit == null) unit = fields.get("_SYSTEMD_USER_UNIT");
+        if (unit == null || "init.scope".equals(unit)) unit = fields.get("_SYSTEMD_UNIT");
         if (unit == null || "init.scope".equals(unit)) {
             unit = fields.get("UNIT");
         }

@@ -44,6 +44,8 @@ final class JsonLogReader extends JsonCursor {
             "PRIORITY",
             "UNIT",
             "_SYSTEMD_UNIT",
+            "_SYSTEMD_USER_UNIT",
+            "USER_UNIT",
             "@timestamp",
             "log.level",
             "log.logger",
