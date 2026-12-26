@@ -59,6 +59,17 @@ public class TextLogSourceTest {
     }
 
     @Test
+    public void showsTheUserServiceInsteadOfItsSystemManager() {
+        var parser = new TextLogParser("fixture");
+        var events = new java.util.ArrayList<ChainsawLoggingEvent>();
+        parser.accept(
+                """
+                {"__REALTIME_TIMESTAMP":"1700000000123456","MESSAGE":"ok","_SYSTEMD_UNIT":"user@1000.service","_SYSTEMD_USER_UNIT":"orders.service"}""",
+                events);
+        assertEquals("orders.service", events.getFirst().getProperty("SERVICE"));
+    }
+
+    @Test
     public void distinguishesIdenticalEventsWithoutExposingConnectionDetails() throws Exception {
         String line = "10:00:00 [main] INFO app.core - started\n";
         Path one = folder.newFolder("private").toPath().resolve("app.log");
