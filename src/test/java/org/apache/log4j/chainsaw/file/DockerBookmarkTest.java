@@ -63,6 +63,14 @@ public class DockerBookmarkTest {
                 return;
             }
             Files.writeString(dir.resolve("discovery"), args[2]);
+            if (args[2].equals("ssh-error")) {
+                System.err.println("host: Permission denied (publickey). private-detail");
+                System.exit(255);
+            }
+            if (args[2].equals("daemon")) {
+                System.err.println("Cannot connect to the Docker daemon at unix:///var/run/docker.sock");
+                System.exit(1);
+            }
             if (args[2].equals("denied")) {
                 System.err.println("permission denied while trying to connect");
                 System.exit(1);
@@ -101,6 +109,82 @@ public class DockerBookmarkTest {
                 }
             } else System.exit(3);
         }
+    }
+
+    @Test
+    public void offersFreshSshOnlyAfterFailureAndKeepsItForFollow() throws Exception {
+        Path dir = home.getRoot().toPath();
+        Files.writeString(
+                dir.resolve("contexts"), "remote\ttrue\tssh://dev@work\nlocal-dev\tfalse\tunix:///tmp/docker.sock\n");
+        var command = cli();
+        var pending = new LinkedBlockingQueue<DockerPicker>();
+        javax.swing.SwingUtilities.invokeAndWait(() -> {
+            var picker = new DockerPicker(command, remote -> {
+                var fake = command.get();
+                fake.command().addAll(List.of("--context", "local-dev", "ps"));
+                return DockerBookmark.containers(fake, remote);
+            });
+            picker.load();
+            pending.add(picker);
+        });
+        var picker = pending.take();
+        await(() -> picker.context() != null);
+        assertFalse(Files.exists(dir.resolve("discovery")));
+        javax.swing.SwingUtilities.invokeAndWait(() -> {
+            assertFalse(picker.retry.isVisible());
+            picker.refresh.doClick(0);
+        });
+        await(() -> picker.retry.isVisible());
+        Files.writeString(dir.resolve("ps"), "abc123\tweb\tapp\trunning\t\t\n");
+        javax.swing.SwingUtilities.invokeAndWait(() -> picker.retry.doClick(0));
+        await(() -> picker.open.isEnabled());
+        javax.swing.SwingUtilities.invokeAndWait(() -> {
+            var selected = picker.selected();
+            assertEquals("dev@work", selected.remote.host());
+            var args = picker.temporary().reader(command, selected).command();
+            assertTrue(args.contains("ControlPath=none"));
+            assertEquals("docker logs --tail 250 --follow abc123", args.getLast());
+            picker.contexts.setSelectedIndex(1);
+            assertFalse(picker.retry.isVisible());
+        });
+        await(() -> picker.open.isEnabled());
+        javax.swing.SwingUtilities.invokeAndWait(() -> assertNull(picker.selected().remote));
+    }
+
+    @Test
+    public void emptyListingAndCancellationLeaveNoReader() throws Exception {
+        Path dir = home.getRoot().toPath();
+        Files.writeString(dir.resolve("ps"), "");
+        assertTrue(DockerBookmark.running(cli(), "local-dev").isEmpty());
+        var builder = cli().get();
+        builder.command().addAll(List.of("--context", "local-dev", "logs", "--follow"));
+        var result = new LinkedBlockingQueue<Exception>();
+        Thread thread = Thread.startVirtualThread(() -> {
+            try {
+                SourceDiscovery.list(builder, "failed");
+            } catch (Exception ex) {
+                result.add(ex);
+            }
+        });
+        await(() ->
+                Files.exists(dir.resolve("pid")) && dir.resolve("pid").toFile().length() > 0);
+        long pid = Long.parseLong(Files.readString(dir.resolve("pid")));
+        thread.interrupt();
+        assertTrue(result.poll(3, TimeUnit.SECONDS) instanceof InterruptedException);
+        await(() -> ProcessHandle.of(pid).isEmpty());
+    }
+
+    @Test
+    public void separatesSshFromDaemonFailuresAndDoesNotLeakDetails() throws Exception {
+        var ssh = assertThrows(java.io.IOException.class, () -> DockerBookmark.running(cli(), "ssh-error"));
+        assertTrue(ssh.getMessage(), ssh.getMessage().contains("SSH"));
+        assertFalse(ssh.getMessage().contains("private-detail"));
+        var daemon = assertThrows(java.io.IOException.class, () -> DockerBookmark.running(cli(), "daemon"));
+        assertTrue(daemon.getMessage().contains("daemon"));
+        var missing = assertThrows(
+                java.io.IOException.class,
+                () -> DockerBookmark.running(() -> new ProcessBuilder("missing-chainsaw-docker-cli"), "work"));
+        assertTrue(missing.getMessage().contains("PATH"));
     }
 
     @Test
