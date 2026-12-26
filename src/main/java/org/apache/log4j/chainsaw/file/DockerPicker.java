@@ -47,9 +47,24 @@ final class DockerPicker extends JPanel {
     private List<DockerBookmark.Container> containers = List.of();
     private int request;
 
+    interface Discovery {
+        List<DockerBookmark.Container> list(RemoteHost host) throws Exception;
+    }
+
+    private final Discovery freshDiscovery;
+    final JButton retry = new JButton("Retry with a fresh connection");
+    private SwingWorker<?, ?> pending;
+
     DockerPicker(Supplier<ProcessBuilder> cli) {
+        this(cli, DockerBookmark::running);
+    }
+
+    DockerPicker(Supplier<ProcessBuilder> cli, Discovery freshDiscovery) {
         super(new BorderLayout(8, 10));
         this.cli = cli;
+        this.freshDiscovery = freshDiscovery;
+        retry.setVisible(false);
+        retry.addActionListener(e -> selectContext(true, true));
         setBorder(BorderFactory.createEmptyBorder(16, 16, 16, 16));
         JPanel bar = new JPanel(new BorderLayout(8, 0));
         var label = new JLabel("Context");
@@ -90,6 +105,7 @@ final class DockerPicker extends JPanel {
         bottom.add(status, BorderLayout.NORTH);
         bottom.add(new JLabel("Docker reads stdout and stderr. Logger names come from the application’s log format."));
         var buttons = new JPanel(new FlowLayout(FlowLayout.TRAILING, 6, 0));
+        buttons.add(retry);
         buttons.add(save);
         var cancel = new JButton("Cancel");
         cancel.addActionListener(e -> SwingUtilities.getWindowAncestor(this).dispose());
@@ -180,20 +196,21 @@ final class DockerPicker extends JPanel {
     }
 
     void loadContexts(String name, String host) {
-        ++request;
+        cancelDiscovery();
         contexts.setEnabled(false);
         remote.setEnabled(false);
         refresh.setEnabled(false);
         rows.setRowCount(0);
         selectionChanged();
         status.setText(name == null ? "Reading Docker contexts…" : "Saving Docker context…");
-        new SwingWorker<List<DockerBookmark.Context>, Void>() {
+        pending = new SwingWorker<List<DockerBookmark.Context>, Void>() {
             protected List<DockerBookmark.Context> doInBackground() throws Exception {
                 if (name != null) DockerBookmark.createContext(cli, name, host);
                 return DockerBookmark.contexts(cli);
             }
 
             protected void done() {
+                if (isCancelled()) return;
                 contexts.setEnabled(true);
                 remote.setEnabled(true);
                 refresh.setEnabled(true);
@@ -212,11 +229,29 @@ final class DockerPicker extends JPanel {
                     Thread.currentThread().interrupt();
                 }
             }
-        }.execute();
+        };
+        pending.execute();
     }
 
     private void selectContext(boolean confirmed) {
-        int token = ++request;
+        selectContext(confirmed, false);
+    }
+
+    private void cancelDiscovery() {
+        request++;
+        retry.setVisible(false);
+        if (pending != null) pending.cancel(true);
+    }
+
+    @Override
+    public void removeNotify() {
+        cancelDiscovery();
+        super.removeNotify();
+    }
+
+    private void selectContext(boolean confirmed, boolean fresh) {
+        cancelDiscovery();
+        int token = request;
         rows.setRowCount(0);
         selectionChanged();
         var selected = context();
@@ -233,28 +268,37 @@ final class DockerPicker extends JPanel {
         }
         refresh.setEnabled(false);
         status.setText("Listing running containers…");
-        new SwingWorker<List<DockerBookmark.Container>, Void>() {
+        pending = new SwingWorker<List<DockerBookmark.Container>, Void>() {
             protected List<DockerBookmark.Container> doInBackground() throws Exception {
-                return DockerBookmark.running(cli, selected.name());
+                return fresh ? freshDiscovery.list(selected.remote()) : DockerBookmark.running(cli, selected.name());
             }
 
             protected void done() {
-                if (token != request) return;
+                if (isCancelled() || token != request) return;
                 refresh.setEnabled(true);
                 try {
                     containers = get();
                     for (var c : containers) rows.addRow(new Object[] {c.name, c.project, c.service, c.image, c.state});
                     filter();
+                    if (fresh) {
+                        status.setText(
+                                containers.isEmpty()
+                                        ? "Fresh SSH connection succeeded. No running containers."
+                                        : "Fresh SSH connected. The previous session may have outdated permissions.");
+                        return;
+                    }
                     status.setText(
                             containers.isEmpty()
                                     ? "No running containers. Start one and refresh."
                                     : "Open the last 250 lines and follow new events. Stop leaves the container running.");
                 } catch (ExecutionException ex) {
+                    retry.setVisible(selected.remote() != null);
                     status.setText(ex.getCause().getMessage());
                 } catch (InterruptedException ex) {
                     Thread.currentThread().interrupt();
                 }
             }
-        }.execute();
+        };
+        pending.execute();
     }
 }
