@@ -120,14 +120,13 @@ public final class StartPanel extends JScrollPane {
         var button = new JButton(name, icon);
         button.addActionListener(action);
         button.setToolTipText(action.getValue(Action.NAME).toString());
-        if (icon == ToolbarIcon.OPEN) {
-            button.setBackground(new Color(0x11684F));
-            button.setForeground(Color.WHITE);
-        }
         button.setFont(button.getFont().deriveFont(Font.BOLD));
         button.setIconTextGap(9);
         button.setMargin(new Insets(15, 6, 15, 6));
-        button.putClientProperty("FlatLaf.style", "arc: 14");
+        // Aqua paints its own button face, so let it choose the text and icon colour too.
+        button.putClientProperty(
+                "FlatLaf.style",
+                icon == ToolbarIcon.OPEN ? "arc: 14; background: #11684F; foreground: #FFFFFF" : "arc: 14");
         return button;
     }
 
