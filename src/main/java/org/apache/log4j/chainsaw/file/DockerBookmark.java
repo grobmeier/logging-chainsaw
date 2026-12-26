@@ -17,15 +17,12 @@
 package org.apache.log4j.chainsaw.file;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Properties;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -38,8 +35,14 @@ final class DockerBookmark {
 
     static final class Container {
         final String id, name, image, state, project, service;
+        final RemoteHost remote;
 
         Container(String row) throws IOException {
+            this(row, null);
+        }
+
+        Container(String row, RemoteHost remote) throws IOException {
+            this.remote = remote;
             String[] parts = row.split("\\t", -1);
             if (parts.length != 6 || !parts[0].matches("[a-f0-9]{6,64}") || parts[1].isBlank())
                 throw new IOException("Unexpected Docker container listing.");
@@ -126,10 +129,10 @@ final class DockerBookmark {
         }
         var builder = cli.get();
         builder.command().addAll(List.of("context", "create", name, "--docker", "host=ssh://" + host));
-        listing(builder, "Cannot create the Docker context. Check the name and Docker CLI settings.");
+        SourceDiscovery.list(builder, "Cannot create the Docker context. Check the name and Docker CLI settings.");
     }
 
-    record Context(String name, boolean current, boolean local) {
+    record Context(String name, boolean current, boolean local, RemoteHost remote) {
         @Override
         public String toString() {
             return name + (current ? " (current)" : "") + (local ? "" : " · remote");
@@ -140,7 +143,7 @@ final class DockerBookmark {
         var builder = cli.get();
         builder.command().addAll(List.of("context", "ls", "--format", "{{.Name}}\t{{.Current}}\t{{.DockerEndpoint}}"));
         List<Context> contexts = new ArrayList<>();
-        for (String line : listing(builder)) {
+        for (String line : SourceDiscovery.list(builder, "Cannot read Docker contexts.")) {
             if (line.isBlank()) continue;
             var fields = line.split("\t", -1);
             if (fields.length != 3) throw new IOException("Unexpected Docker context listing.");
@@ -149,7 +152,8 @@ final class DockerBookmark {
             contexts.add(new Context(
                     fields[0],
                     Boolean.parseBoolean(fields[1]),
-                    endpoint.startsWith("unix://") || endpoint.startsWith("npipe://")));
+                    endpoint.startsWith("unix://") || endpoint.startsWith("npipe://"),
+                    RemoteHost.fromEndpoint(endpoint)));
         }
         return contexts;
     }
@@ -159,59 +163,21 @@ final class DockerBookmark {
         validateContext(context);
         var builder = cli.get();
         builder.command().addAll(List.of("--context", context, "ps", "--no-trunc", "--format", FORMAT));
+        return containers(builder, null);
+    }
+
+    static List<Container> running(RemoteHost host) throws IOException, InterruptedException {
+        return containers(host.command("docker ps --no-trunc --format " + RemoteHost.quote(FORMAT)), host);
+    }
+
+    static List<Container> containers(ProcessBuilder builder, RemoteHost host)
+            throws IOException, InterruptedException {
         List<Container> containers = new ArrayList<>();
-        for (String row : listing(builder)) {
-            if (!row.isBlank()) containers.add(new Container(row));
+        for (String row :
+                SourceDiscovery.list(builder, "Cannot reach Docker. Check the context, daemon and account access.")) {
+            if (!row.isBlank()) containers.add(new Container(row, host));
         }
         return containers;
-    }
-
-    private static String[] listing(ProcessBuilder builder) throws IOException, InterruptedException {
-        return listing(builder, "Cannot reach Docker. Start the daemon or select another context.");
-    }
-
-    private static String[] listing(ProcessBuilder builder, String failure) throws IOException, InterruptedException {
-        Process process;
-        try {
-            process = builder.start();
-        } catch (IOException missing) {
-            throw new IOException("Cannot start Docker. Check that the Docker CLI is on PATH.", missing);
-        }
-        try {
-            CompletableFuture.delayedExecutor(12, TimeUnit.SECONDS).execute(() -> {
-                if (process.isAlive()) process.destroyForcibly();
-            });
-            process.getOutputStream().close();
-            // Docker may emit warnings on stderr even when the listing succeeds.
-            var diagnostic = new StringBuilder();
-            var drain = Thread.startVirtualThread(() -> {
-                try (var errors = process.getErrorStream()) {
-                    diagnostic.append(new String(errors.readNBytes(8192), StandardCharsets.UTF_8));
-                    errors.transferTo(java.io.OutputStream.nullOutputStream());
-                } catch (IOException ignored) {
-                    // A timed-out process can close its pipes.
-                }
-            });
-            byte[] data;
-            try (var stream = process.getInputStream()) {
-                data = stream.readNBytes(1048577);
-            }
-            if (data.length > 1048576) throw new IOException("Container listing exceeds 1 MiB.");
-            String text = new String(data, StandardCharsets.UTF_8);
-            if (process.waitFor() != 0) {
-                drain.join(1000);
-                if (!drain.isAlive()
-                        && diagnostic
-                                .toString()
-                                .toLowerCase(java.util.Locale.ROOT)
-                                .contains("permission denied"))
-                    throw new IOException("Docker denied permission. Check your access to this context.");
-                throw new IOException(failure);
-            }
-            return text.split("\\R");
-        } finally {
-            if (process.isAlive()) process.destroyForcibly();
-        }
     }
 
     List<Container> matches(Supplier<ProcessBuilder> cli) throws IOException, InterruptedException {
@@ -222,12 +188,23 @@ final class DockerBookmark {
                 .collect(Collectors.toList());
     }
 
+    ProcessBuilder reader(Supplier<ProcessBuilder> cli, Container selected) {
+        ProcessBuilder builder;
+        if (selected.remote != null) {
+            builder =
+                    selected.remote.command("docker logs --tail " + tail + (follow ? " --follow " : " ") + selected.id);
+        } else {
+            builder = cli.get();
+            var args = builder.command();
+            args.addAll(List.of("--context", context, "logs", "--tail", Integer.toString(tail)));
+            if (follow) args.add("--follow");
+            args.add(selected.id);
+        }
+        return builder;
+    }
+
     TextLogSource source(Supplier<ProcessBuilder> cli, Container selected, Consumer<String> status) {
-        var builder = cli.get();
-        var args = builder.command();
-        args.addAll(List.of("--context", context, "logs", "--tail", Integer.toString(tail)));
-        if (follow) args.add("--follow");
-        args.add(selected.id);
+        var builder = reader(cli, selected);
         var source = TextLogSource.docker(name + " · Docker " + context + "/" + selected.name, builder, status);
         if (!dialect.isEmpty()) source.setLayout(JavaLayout.compile(JavaLayout.Dialect.valueOf(dialect), pattern));
         return source;

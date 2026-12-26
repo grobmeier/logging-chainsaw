@@ -117,7 +117,7 @@ public final class TextLogSource {
         }
     }
 
-    static ProcessBuilder sshCommand(String host, String command, Path identity) {
+    public static ProcessBuilder sshCommand(String host, String command, Path identity) {
         validateSshHost(host);
         if (command.isBlank() || command.indexOf(0) >= 0) {
             throw new IllegalArgumentException("Enter a remote command.");
@@ -163,6 +163,15 @@ public final class TextLogSource {
             Consumer<String> status,
             Function<String, ProcessBuilder> journalCommand) {
         this(name, command, status, journalCommand, "SSH");
+    }
+
+    public static TextLogSource remote(
+            String label,
+            String command,
+            Function<String, ProcessBuilder> connection,
+            boolean journal,
+            Consumer<String> status) {
+        return new TextLogSource(label, connection.apply(command), status, journal ? connection : null);
     }
 
     public static TextLogSource docker(String name, ProcessBuilder builder, Consumer<String> status) {
