@@ -58,6 +58,33 @@ public class StartScreenTest {
     }
 
     @Test
+    public void opensInternalLogsOnlyFromViewAndReusesTheTab() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            var tabs = ui.getTabbedPane();
+            assertEquals(1, tabs.getTabCount());
+            var menu = ui.getJMenuBar();
+            for (int i = 0; i < menu.getMenuCount(); i++) {
+                var view = menu.getMenu(i);
+                if (view == null || !"View".equals(view.getText())) continue;
+                for (var item : view.getMenuComponents()) {
+                    if (item instanceof JMenuItem logs && "Chainsaw logs".equals(logs.getText())) {
+                        logs.doClick(0);
+                        var internal = tabs.getSelectedComponent();
+                        assertEquals("Chainsaw logs", tabs.getTitleAt(tabs.getSelectedIndex()));
+                        logs.doClick(0);
+                        assertEquals(2, tabs.getTabCount());
+                        tabs.remove(internal);
+                        logs.doClick(0);
+                        assertSame(internal, tabs.getSelectedComponent());
+                        return;
+                    }
+                }
+            }
+            fail("Missing View menu item for Chainsaw logs");
+        });
+    }
+
+    @Test
     public void openFileHasVisibleContentOnTheNativeButtonFace() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             var start = (Container) ui.getTabbedPane().getComponentAt(0);
