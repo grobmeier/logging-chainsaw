@@ -211,7 +211,7 @@ final class DockerMenu extends JMenu {
     }
 
     private void open(DockerBookmark bookmark, DockerBookmark.Container selected) {
-        ui.openDockerLog(bookmark.source(CLI, selected, ui::streamStatus));
+        ui.openRemoteLog(bookmark.source(CLI, selected, ui::streamStatus));
     }
 
     private void error(String text) {

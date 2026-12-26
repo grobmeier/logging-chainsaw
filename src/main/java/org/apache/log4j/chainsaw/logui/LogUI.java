@@ -254,7 +254,7 @@ public class LogUI extends JFrame {
         });
     }
 
-    public void openDockerLog(TextLogSource source) {
+    public void openRemoteLog(TextLogSource source) {
         openTextLog(source, "Opening ");
     }
 

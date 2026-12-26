@@ -19,7 +19,6 @@ package org.apache.log4j.chainsaw.file;
 import java.awt.*;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
-import java.io.File;
 import javax.swing.*;
 import org.apache.log4j.chainsaw.icons.ChainsawIcons;
 import org.apache.log4j.chainsaw.logui.LogUI;
@@ -191,55 +190,7 @@ public class FileMenu extends JMenu {
     }
 
     private void openSshDialog(LogUI logUI, JavaLayout layout) {
-        JTextField host = new JTextField(32);
-        JTextField command = new JTextField("journalctl -f --no-pager");
-        File[] identity = new File[1];
-        JLabel selected = new JLabel("SSH defaults");
-        JButton clear = new JButton("Clear");
-        clear.addActionListener(event -> {
-            identity[0] = null;
-            selected.setText("SSH defaults");
-        });
-        JButton browse = new JButton("Browse…");
-        browse.addActionListener(event -> {
-            JFileChooser chooser = new JFileChooser();
-            chooser.setDialogTitle("Select SSH identity file");
-            if (chooser.showOpenDialog(logUI) == JFileChooser.APPROVE_OPTION) {
-                identity[0] = chooser.getSelectedFile();
-                selected.setText(identity[0].getName());
-            }
-        });
-        JPanel identityPanel = new JPanel(new BorderLayout(6, 0));
-        identityPanel.add(selected, BorderLayout.CENTER);
-        identityPanel.add(clear, BorderLayout.WEST);
-        identityPanel.add(browse, BorderLayout.EAST);
-        Object[] fields = {
-            "SSH host or alias",
-            host,
-            "SSH identity file (optional)",
-            identityPanel,
-            "Command to run on the remote host",
-            command,
-            "Use a known host and a key that needs no prompt.",
-            "Only run commands you trust. Do not enter passwords."
-        };
-        while (JOptionPane.showOptionDialog(
-                        logUI,
-                        fields,
-                        "Stream over SSH",
-                        JOptionPane.OK_CANCEL_OPTION,
-                        JOptionPane.PLAIN_MESSAGE,
-                        null,
-                        new String[] {"Run on Host", "Cancel"},
-                        "Run on Host")
-                == JOptionPane.OK_OPTION) {
-            try {
-                logUI.streamSsh(host.getText().trim(), command.getText(), identity[0], null, layout);
-                return;
-            } catch (IllegalArgumentException ex) {
-                JOptionPane.showMessageDialog(logUI, ex.getMessage(), "SSH", JOptionPane.WARNING_MESSAGE);
-            }
-        }
+        new SshSources(layout).showDialog(logUI);
     }
 
     private void buildMRUMenu(JMenu menu, LogUI ui) {
